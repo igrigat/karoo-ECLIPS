@@ -1,13 +1,13 @@
-package io.github.igrigat.karooeclipse.extension
+package io.github.igrigat.karooeclips.extension
 
 import android.os.SystemClock
 import android.util.Log
-import io.github.igrigat.karooeclipse.Settings
-import io.github.igrigat.karooeclipse.ble.EclipseBle
-import io.github.igrigat.karooeclipse.ble.GattEvent
-import io.github.igrigat.karooeclipse.core.EclipseStatus
-import io.github.igrigat.karooeclipse.core.RuntimeEstimator
-import io.github.igrigat.karooeclipse.core.StatusParser
+import io.github.igrigat.karooeclips.Settings
+import io.github.igrigat.karooeclips.ble.EclipsBle
+import io.github.igrigat.karooeclips.ble.GattEvent
+import io.github.igrigat.karooeclips.core.EclipsStatus
+import io.github.igrigat.karooeclips.core.RuntimeEstimator
+import io.github.igrigat.karooeclips.core.StatusParser
 import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.BatteryStatus
 import io.hammerhead.karooext.models.ConnectionStatus
@@ -33,8 +33,8 @@ import java.util.concurrent.atomic.AtomicLong
  * Die Lampe als Karoo-Sensor. Hält die BLE-Verbindung (mit Reconnect/Backoff) und
  * liefert SOC und Restlaufzeit als Datenpunkte.
  */
-class EclipseDevice(
-    private val ble: EclipseBle,
+class EclipsDevice(
+    private val ble: EclipsBle,
     private val settings: Settings,
     extension: String,
     private val address: String,
@@ -48,7 +48,7 @@ class EclipseDevice(
         extension,
         "$PREFIX-$address",
         listOf(socTypeId, runtimeTypeId),
-        name ?: EclipseBle.DEVICE_NAME,
+        name ?: EclipsBle.DEVICE_NAME,
     )
 
     fun connect(emitter: Emitter<DeviceEvent>) {
@@ -119,7 +119,7 @@ class EclipseDevice(
         watchdog.cancel()
     }
 
-    private fun emitStatus(emitter: Emitter<DeviceEvent>, estimator: RuntimeEstimator, status: EclipseStatus) {
+    private fun emitStatus(emitter: Emitter<DeviceEvent>, estimator: RuntimeEstimator, status: EclipsStatus) {
         emitter.onNext(OnConnectionStatus(ConnectionStatus.CONNECTED))
         status.batteryCurrentMa?.let { estimator.addSample(SystemClock.elapsedRealtime(), it) }
         val remainingMs = estimator.remainingMs(settings.capacityAh, status.socPercent)
@@ -143,8 +143,8 @@ class EclipseDevice(
     )
 
     companion object {
-        private const val TAG = "EclipseDevice"
-        const val PREFIX = "eclipse"
+        private const val TAG = "EclipsDevice"
+        const val PREFIX = "eclips"
         private const val MIN_BACKOFF_MS = 2_000L
         private const val MAX_BACKOFF_MS = 30_000L
         private const val WATCHDOG_TICK_MS = 2_500L

@@ -1,4 +1,4 @@
-package io.github.igrigat.karooeclipse.core
+package io.github.igrigat.karooeclips.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Eclipse Lampen-Akku</string>
-    <string name="extension_name">Canyon Eclipse</string>
+    <string name="app_name">ECLIPS Lampen-Akku</string>
+    <string name="extension_name">Canyon ECLIPS</string>
     <string name="soc_name">Lampen-Akku</string>
-    <string name="soc_description">Ladezustand des Canyon-Eclipse-Lichtakkus in %</string>
+    <string name="soc_description">Ladezustand des Canyon-ECLIPS-Lichtakkus in %</string>
     <string name="runtime_name">Licht-Restlaufzeit</string>
     <string name="runtime_description">Geschätzte Restleuchtdauer bei aktuellem Verbrauch (Mittel über 60 s)</string>
     <string name="pairing_hint">Lampe koppeln: Karoo → Sensoren → Sensor hinzufügen → „Canyon Power Supply“. Die Canyon-App vorher trennen.</string>

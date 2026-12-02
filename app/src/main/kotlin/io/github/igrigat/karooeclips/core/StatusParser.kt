@@ -1,4 +1,4 @@
-package io.github.igrigat.karooeclipse.core
+package io.github.igrigat.karooeclips.core
 
 /**
  * Fragmenttoleranter Parser für die ASCII-Statusblöcke vom NUS-TX-Kanal.
@@ -12,11 +12,11 @@ class StatusParser {
     private val buffer = StringBuilder()
 
     /** Hängt Rohdaten an und liefert alle dadurch vollständig gewordenen Blöcke. */
-    fun feed(bytes: ByteArray): List<EclipseStatus> = feed(bytes.decodeToString())
+    fun feed(bytes: ByteArray): List<EclipsStatus> = feed(bytes.decodeToString())
 
-    fun feed(text: String): List<EclipseStatus> {
+    fun feed(text: String): List<EclipsStatus> {
         buffer.append(text)
-        val result = mutableListOf<EclipseStatus>()
+        val result = mutableListOf<EclipsStatus>()
         while (true) {
             val start = buffer.indexOf(START)
             if (start < 0) {
@@ -47,14 +47,14 @@ class StatusParser {
         }
     }
 
-    private fun parseBlock(block: String): EclipseStatus? {
+    private fun parseBlock(block: String): EclipsStatus? {
         val fields = block.lineSequence()
             .mapNotNull { line ->
                 val idx = line.indexOf(':')
                 if (idx <= 0) null else line.substring(0, idx).trim() to line.substring(idx + 1).trim()
             }
             .toMap()
-        return EclipseStatus.fromFields(fields)
+        return EclipsStatus.fromFields(fields)
     }
 
     private companion object {

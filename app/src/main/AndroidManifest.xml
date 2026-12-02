@@ -25,7 +25,7 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@drawable/ic_eclipse"
+        android:icon="@drawable/ic_eclips"
         android:label="@string/app_name"
         android:theme="@android:style/Theme.DeviceDefault">
         <activity
@@ -38,7 +38,7 @@
         </activity>
 
         <service
-            android:name=".extension.EclipseExtension"
+            android:name=".extension.EclipsExtension"
             android:exported="true"
             tools:ignore="ExportedService">
             <intent-filter>

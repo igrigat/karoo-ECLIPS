@@ -21,5 +21,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "karoo-eclipse"
+rootProject.name = "karoo-eclips"
 include("app")

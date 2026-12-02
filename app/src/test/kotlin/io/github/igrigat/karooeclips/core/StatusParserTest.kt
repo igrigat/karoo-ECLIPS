@@ -1,4 +1,4 @@
-package io.github.igrigat.karooeclipse.core
+package io.github.igrigat.karooeclips.core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -26,7 +26,7 @@ class StatusParserTest {
         VAC2: 3086
     """.trimIndent() + "\n"
 
-    private val expected = EclipseStatus(
+    private val expected = EclipsStatus(
         socPercent = 66,
         batteryCurrentMa = -797,
         batteryVoltageMv = 7537,

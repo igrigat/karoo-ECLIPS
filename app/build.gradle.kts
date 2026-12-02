@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "io.github.igrigat.karooeclipse"
+    namespace = "io.github.igrigat.karooeclips"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.igrigat.karooeclipse"
+        applicationId = "io.github.igrigat.karooeclips"
         minSdk = 23
         targetSdk = 34
         versionCode = 1

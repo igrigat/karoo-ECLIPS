@@ -1,9 +1,9 @@
-package io.github.igrigat.karooeclipse.core
+package io.github.igrigat.karooeclips.core
 
 /**
- * Ein geparster Statusblock der Canyon-Eclipse-Lampe ("Canyon Power Supply").
+ * Ein geparster Statusblock der Canyon-ECLIPS-Lampe ("Canyon Power Supply").
  */
-data class EclipseStatus(
+data class EclipsStatus(
     /** Ladezustand in %, vom Gerät berechnet. */
     val socPercent: Int,
     /** Akkustrom in mA, negativ = Entladung. */
@@ -19,9 +19,9 @@ data class EclipseStatus(
         private val INT = Regex("-?\\d+")
 
         /** Baut den Status aus den Key/Value-Paaren eines Blocks; null, wenn SOC fehlt. */
-        fun fromFields(fields: Map<String, String>): EclipseStatus? {
+        fun fromFields(fields: Map<String, String>): EclipsStatus? {
             val soc = fields["SOC"]?.firstInt()?.takeIf { it in 0..100 } ?: return null
-            return EclipseStatus(
+            return EclipsStatus(
                 socPercent = soc,
                 batteryCurrentMa = fields["iBat"]?.firstInt(),
                 batteryVoltageMv = fields["VBat"]?.firstInt(),

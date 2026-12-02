@@ -1,4 +1,4 @@
-package io.github.igrigat.karooeclipse.ble
+package io.github.igrigat.karooeclips.ble
 
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
@@ -32,7 +32,7 @@ sealed class GattEvent {
 }
 
 @SuppressLint("MissingPermission")
-class EclipseBle(
+class EclipsBle(
     private val context: Context,
     /** Liefert den Kopplungscode (leer = keiner gesetzt). */
     private val pairingCode: () -> String,
@@ -187,7 +187,7 @@ class EclipseBle(
     }
 
     companion object {
-        private const val TAG = "EclipseBle"
+        private const val TAG = "EclipsBle"
         const val DEVICE_NAME = "Canyon Power Supply"
         const val REQUESTED_MTU = 247
 

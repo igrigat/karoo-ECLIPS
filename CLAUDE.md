@@ -1,7 +1,10 @@
-# Karoo-Extension: Canyon Eclipse Akku
+# Karoo-Extension: Canyon ECLIPS Akku
+
+ECLIPS = Endless Charge & Lighting Integrated Power System (kein Tippfehler für „Eclipse“).
+Im Code durchgängig `Eclips…` / `eclips` verwenden.
 
 Ziel: Hammerhead-Karoo-3-Extension (karoo-ext SDK, Kotlin), die den Akkustand
-der Canyon-Eclipse-Beleuchtung per BLE liest und als Datenfelder anzeigt.
+der Canyon-ECLIPS-Beleuchtung per BLE liest und als Datenfelder anzeigt.
 
 ## Gerät (per nRF Connect ermittelt)
 
@@ -28,7 +31,7 @@ der Canyon-Eclipse-Beleuchtung per BLE liest und als Datenfelder anzeigt.
   Verbinden Kopplung an (Android: `sspRequest pairingVariant 2`, danach `pinRequestCallback`).
   Ohne Code bleibt das CCCD-Abo hängen, nach ~6 s Abbruch (reason 8, Bond-Status 9) →
   Sensor steht dauerhaft auf „Suchen“. Karoo zeigt keinen Android-Kopplungsdialog.
-  Lösung im Code: `EclipseBle` fängt `ACTION_PAIRING_REQUEST` ab und sendet `setPin(code)`;
+  Lösung im Code: `EclipsBle` fängt `ACTION_PAIRING_REQUEST` ab und sendet `setPin(code)`;
   Code wird in der Settings-Activity eingetragen.
 - Kopplungscode: in der Canyon-App per QR-Code-Scan. Code liegt noch nicht vor
   (Ticket bei Canyon offen, Stand 02.12.2026). Format des QR-Inhalts noch unbekannt.
@@ -72,7 +75,7 @@ Datenfelder:
 
 Ablauf:
 1. Lampe ist ein Karoo-Sensor (`scansDevices="true"`): Koppeln über Karoo → Sensoren →
-   Hinzufügen; Scan per Name. Karoo speichert die Geräte-UID `eclipse-<MAC>` und ruft
+   Hinzufügen; Scan per Name. Karoo speichert die Geräte-UID `eclips-<MAC>` und ruft
    `connectDevice` auf – keine eigene MAC-Auswahl nötig. Settings-Activity nur für
    Berechtigungen + Kapazität.
 2. Verbinden → `requestMtu(247)` → Service Discovery → CCCD auf TX aktivieren.
@@ -92,17 +95,17 @@ Ablauf:
 ## Projektstand / Umsetzung
 
 Repo: https://github.com/igrigat/karoo-ECLIPS (dieser Ordner ist der Checkout).
-Paket `io.github.igrigat.karooeclipse`, Extension-ID `eclipse`, karoo-ext 1.1.10, AGP 8.6.1, Kotlin 2.0.
+Paket `io.github.igrigat.karooeclips`, Extension-ID `eclips`, karoo-ext 1.1.10, AGP 8.6.1, Kotlin 2.0.
 
 | Datei | Inhalt |
 |---|---|
 | `core/StatusParser.kt` | fragmenttoleranter Blockparser (Block fertig bei `VAC2:` oder nächstem `UID:`) |
-| `core/EclipseStatus.kt` | geparste Werte (SOC, iBat, VBat, FL, RL, USB, FW) |
+| `core/EclipsStatus.kt` | geparste Werte (SOC, iBat, VBat, FL, RL, USB, FW) |
 | `core/RuntimeEstimator.kt` | iBat-Mittel über 60 s → Restlaufzeit in ms, null bei > −50 mA |
-| `ble/EclipseBle.kt` | Scan nach Name, GATT-Session: connect → MTU 247 → discover → CCCD |
-| `extension/EclipseDevice.kt` | Karoo-Device: Reconnect (2→30 s Backoff), Watchdog 15 s „–“, 30 s Neuverbindung |
+| `ble/EclipsBle.kt` | Scan nach Name, GATT-Session: connect → MTU 247 → discover → CCCD |
+| `extension/EclipsDevice.kt` | Karoo-Device: Reconnect (2→30 s Backoff), Watchdog 15 s „–“, 30 s Neuverbindung |
 | `extension/DataTypes.kt` | `lamp-soc` (Format BATTERY_PERCENT), `lamp-runtime` (Format ELAPSED_TIME, Wert in ms) |
-| `extension/EclipseExtension.kt` | Service, startScan/connectDevice, RequestBluetooth |
+| `extension/EclipsExtension.kt` | Service, startScan/connectDevice, RequestBluetooth |
 | `MainActivity.kt` | Berechtigungen anfragen, Kapazität (Ah) und Kopplungscode speichern |
 
 Am Gerät zu prüfen:
@@ -123,5 +126,5 @@ source /Volumes/Data/Android/env.sh
 ./gradlew testDebugUnitTest      # Parser-/Laufzeit-Tests
 ./gradlew assembleDebug          # APK: app/build/outputs/apk/debug/
 adb install -r app/build/outputs/apk/debug/app-debug.apk
-adb logcat -s EclipseBle EclipseDevice EclipseExtension
+adb logcat -s EclipsBle EclipsDevice EclipsExtension
 ```

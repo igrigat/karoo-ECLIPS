@@ -1,8 +1,8 @@
-package io.github.igrigat.karooeclipse.extension
+package io.github.igrigat.karooeclips.extension
 
 import android.util.Log
-import io.github.igrigat.karooeclipse.Settings
-import io.github.igrigat.karooeclipse.ble.EclipseBle
+import io.github.igrigat.karooeclips.Settings
+import io.github.igrigat.karooeclips.ble.EclipsBle
 import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.extension.KarooExtension
 import io.hammerhead.karooext.internal.Emitter
@@ -17,12 +17,12 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
 
-class EclipseExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
+class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
     private val karooSystem by lazy { KarooSystemService(this) }
-    private val ble by lazy { EclipseBle(this) { settings.pairingCode } }
+    private val ble by lazy { EclipsBle(this) { settings.pairingCode } }
     private val settings by lazy { Settings(this) }
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val devices = ConcurrentHashMap<String, EclipseDevice>()
+    private val devices = ConcurrentHashMap<String, EclipsDevice>()
 
     override val types by lazy {
         listOf(SocDataType(extension), RuntimeDataType(extension))
@@ -54,7 +54,7 @@ class EclipseExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
 
     override fun connectDevice(uid: String, emitter: Emitter<DeviceEvent>) {
         Log.i(TAG, "connectDevice $uid")
-        val address = uid.removePrefix("${EclipseDevice.PREFIX}-")
+        val address = uid.removePrefix("${EclipsDevice.PREFIX}-")
         devices.getOrPut(uid) { newDevice(address, null) }.connect(emitter)
     }
 
@@ -66,12 +66,12 @@ class EclipseExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
     }
 
     private fun newDevice(address: String, name: String?) =
-        EclipseDevice(ble, settings, extension, address, name)
+        EclipsDevice(ble, settings, extension, address, name)
 
-    private fun uidFor(address: String) = "${EclipseDevice.PREFIX}-$address"
+    private fun uidFor(address: String) = "${EclipsDevice.PREFIX}-$address"
 
     companion object {
-        private const val TAG = "EclipseExtension"
-        const val EXTENSION_ID = "eclipse"
+        private const val TAG = "EclipsExtension"
+        const val EXTENSION_ID = "eclips"
     }
 }

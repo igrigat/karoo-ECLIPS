@@ -1,4 +1,4 @@
-package io.github.igrigat.karooeclipse
+package io.github.igrigat.karooeclips
 
 import android.content.Context
 
