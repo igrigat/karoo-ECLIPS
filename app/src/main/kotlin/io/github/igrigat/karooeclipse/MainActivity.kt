@@ -1,0 +1,116 @@
+package io.github.igrigat.karooeclipse
+
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.Bundle
+import android.text.InputType
+import android.view.Gravity
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.TextView
+import android.widget.Toast
+
+/**
+ * Einstellungen: BLE-Berechtigungen erteilen und Akkukapazität festlegen.
+ * Das Koppeln der Lampe läuft über Karoo → Sensoren → Hinzufügen.
+ */
+class MainActivity : Activity() {
+    private lateinit var settings: Settings
+    private lateinit var permissionText: TextView
+
+    private val requiredPermissions: Array<String>
+        get() = if (Build.VERSION.SDK_INT >= 31) {
+            arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        settings = Settings(this)
+        val pad = (16 * resources.displayMetrics.density).toInt()
+
+        val capacityInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(settings.capacityAh.toString())
+        }
+        val pairingInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(settings.pairingCode)
+            hint = getString(R.string.pairing_code_hint)
+        }
+        permissionText = TextView(this)
+
+        setContentView(
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(pad, pad, pad, pad)
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.app_name)
+                    textSize = 22f
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.pairing_hint)
+                    setPadding(0, pad / 2, 0, pad)
+                })
+                addView(permissionText)
+                addView(Button(this@MainActivity).apply {
+                    text = getString(R.string.grant_permissions)
+                    setOnClickListener { requestPermissions() }
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.capacity_label)
+                    setPadding(0, pad, 0, 0)
+                })
+                addView(capacityInput)
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.pairing_code_label)
+                    setPadding(0, pad, 0, 0)
+                })
+                addView(pairingInput)
+                addView(Button(this@MainActivity).apply {
+                    text = getString(R.string.save)
+                    gravity = Gravity.CENTER
+                    setOnClickListener {
+                        val value = capacityInput.text.toString().replace(',', '.').toDoubleOrNull()
+                        if (value == null || value <= 0.0 || value > 50.0) {
+                            Toast.makeText(this@MainActivity, R.string.capacity_invalid, Toast.LENGTH_SHORT).show()
+                        } else {
+                            settings.capacityAh = value
+                            settings.pairingCode = pairingInput.text.toString()
+                            Toast.makeText(this@MainActivity, R.string.saved, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                })
+            },
+        )
+        requestPermissions()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updatePermissionText()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        updatePermissionText()
+    }
+
+    private fun missingPermissions() =
+        requiredPermissions.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
+    private fun requestPermissions() {
+        val missing = missingPermissions()
+        if (missing.isNotEmpty()) requestPermissions(missing.toTypedArray(), 1)
+    }
+
+    private fun updatePermissionText() {
+        permissionText.setText(
+            if (missingPermissions().isEmpty()) R.string.permissions_ok else R.string.permissions_missing,
+        )
+    }
+}

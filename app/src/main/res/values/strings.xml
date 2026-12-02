@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Eclipse Lampen-Akku</string>
+    <string name="extension_name">Canyon Eclipse</string>
+    <string name="soc_name">Lampen-Akku</string>
+    <string name="soc_description">Ladezustand des Canyon-Eclipse-Lichtakkus in %</string>
+    <string name="runtime_name">Licht-Restlaufzeit</string>
+    <string name="runtime_description">Geschätzte Restleuchtdauer bei aktuellem Verbrauch (Mittel über 60 s)</string>
+    <string name="pairing_hint">Lampe koppeln: Karoo → Sensoren → Sensor hinzufügen → „Canyon Power Supply“. Die Canyon-App vorher trennen.</string>
+    <string name="grant_permissions">Bluetooth-Berechtigung erteilen</string>
+    <string name="permissions_ok">Bluetooth-Berechtigung: erteilt</string>
+    <string name="permissions_missing">Bluetooth-Berechtigung: fehlt</string>
+    <string name="capacity_label">Akkukapazität (Ah)</string>
+    <string name="pairing_code_label">Kopplungscode der Lampe</string>
+    <string name="pairing_code_hint">z. B. 6-stelliger Code</string>
+    <string name="save">Speichern</string>
+    <string name="saved">Gespeichert</string>
+    <string name="capacity_invalid">Ungültige Kapazität</string>
+</resources>
