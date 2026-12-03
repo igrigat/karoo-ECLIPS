@@ -150,7 +150,7 @@ Am Gerät zu prüfen:
 - Zeigt Karoo bei leerem `values`-DataPoint „–“?
 - Formatiert ELAPSED_TIME die ms-Werte als h:mm?
 - Wird `setPin` akzeptiert, obwohl zuerst Variante 2 (Passkey-Bestätigung) kommt?
-- Karoo 3 = Android 12 (API 32), Lampe MAC F2:95:80:87:A0:F0; Scan/Discovery/MTU 247 funktionieren.
+- Karoo 3 = Android 12 (API 32); Scan/Discovery/MTU 247 funktionieren (MAC der eigenen Lampe: `GERAET.local.md`).
 - Kopplung mit dem Code funktioniert (03.12.2026: Bond-Status 12, CCCD-Abo aktiv). Danach kamen aber
   30 s lang keine geparsten Blöcke → Watchdog-Reconnect. Diagnose: `EclipsDevice` loggt die ersten
   10 Rohdaten-Pakete pro Verbindung („Rohdaten … B“).
