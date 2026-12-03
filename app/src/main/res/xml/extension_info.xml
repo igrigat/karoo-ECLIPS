@@ -5,20 +5,6 @@
     icon="@drawable/ic_eclips"
     scansDevices="true">
     <DataType
-        typeId="lamp-soc"
-        displayName="@string/soc_name"
-        description="@string/soc_description"
-        graphical="false"
-        previewValue="66"
-        icon="@drawable/ic_eclips" />
-    <DataType
-        typeId="lamp-runtime"
-        displayName="@string/runtime_name"
-        description="@string/runtime_description"
-        graphical="false"
-        previewValue="9000000"
-        icon="@drawable/ic_eclips" />
-    <DataType
         typeId="lamp-combined"
         displayName="@string/combined_name"
         description="@string/combined_description"

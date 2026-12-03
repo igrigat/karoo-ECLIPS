@@ -15,7 +15,7 @@ import android.widget.TextView
 import android.widget.Toast
 
 /**
- * Einstellungen: BLE-Berechtigungen erteilen und Akkukapazität festlegen.
+ * Einstellungen: BLE-Berechtigungen erteilen, Akkukapazität und Kopplungscode festlegen.
  * Das Koppeln der Lampe läuft über Karoo → Sensoren → Hinzufügen.
  */
 class MainActivity : Activity() {

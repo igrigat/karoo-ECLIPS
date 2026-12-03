@@ -9,3 +9,6 @@ captures/
 
 # Private Gerätedaten (Seriennummer, Kopplungscode)
 *.local.md
+
+# Lokale Arbeitsnotizen für Claude Code (nicht im Repo)
+CLAUDE.md

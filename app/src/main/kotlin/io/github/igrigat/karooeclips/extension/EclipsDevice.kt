@@ -31,7 +31,7 @@ import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Die Lampe als Karoo-Sensor. Hält die BLE-Verbindung (mit Reconnect/Backoff) und
- * liefert SOC und Restlaufzeit als Datenpunkte.
+ * versorgt die ECLIPS-Kachel (über [LampState]) sowie den Akkustand des Sensors.
  */
 class EclipsDevice(
     private val ble: EclipsBle,
@@ -41,8 +41,6 @@ class EclipsDevice(
     name: String?,
 ) {
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val socTypeId = DataType.dataTypeId(extension, SocDataType.TYPE_ID)
-    private val runtimeTypeId = DataType.dataTypeId(extension, RuntimeDataType.TYPE_ID)
     private val combinedTypeId = DataType.dataTypeId(extension, CombinedDataType.TYPE_ID)
 
     /** Zuletzt gemeldete (gerundete) Restlaufzeit; wird nur einmal pro Minute erneuert. */
@@ -59,7 +57,7 @@ class EclipsDevice(
     val source = Device(
         extension,
         "$PREFIX-$address",
-        listOf(socTypeId, runtimeTypeId, combinedTypeId),
+        listOf(combinedTypeId),
         name ?: EclipsBle.DEVICE_NAME,
     )
 
@@ -143,7 +141,7 @@ class EclipsDevice(
     }
 
     /**
-     * SOC geht bei jedem Block raus. Die Restlaufzeit (auf ganze Minuten gerundet) wird sofort gemeldet,
+     * Aktualisiert die ECLIPS-Kachel. SOC bei jedem Block; die Restlaufzeit (auf ganze Minuten gerundet) sofort,
      * wenn sie zwischen „–“ und einem Wert wechselt, ansonsten höchstens einmal pro Minute.
      * Gemittelt wird über alle Blöcke. Beginnt eine Entladung (vorher Laden, Dynamo deckt den Verbrauch
      * oder nur Ruhestrom, jetzt < −50 mA), startet die Mittelung neu. Sonst verfälschen die Werte davor
@@ -170,13 +168,11 @@ class EclipsDevice(
         }
 
         emitter.onNext(OnBatteryStatus(BatteryStatus.fromPercentage(status.socPercent)))
-        emitter.onNext(OnDataPoint(dataPoint(socTypeId, status.socPercent.toDouble())))
         val roundedMs = remainingMs?.let { ((it + 30_000) / 60_000) * 60_000 }
         val availabilityChanged = (roundedMs == null) != (lastRuntimeMs == null)
         if (lastRuntimeEmitAt == 0L || availabilityChanged || now - lastRuntimeEmitAt >= RUNTIME_UPDATE_MS) {
             lastRuntimeEmitAt = now
             lastRuntimeMs = roundedMs
-            emitter.onNext(OnDataPoint(dataPoint(runtimeTypeId, roundedMs?.toDouble())))
         }
         // Kombinierte Kachel: Datenpunkt hält das Feld „verbunden“, Anzeige kommt aus LampState.
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, status.socPercent.toDouble())))
@@ -192,8 +188,6 @@ class EclipsDevice(
 
     /** Leere Werte → Karoo zeigt „–“. */
     private fun emitNoData(emitter: Emitter<DeviceEvent>) {
-        emitter.onNext(OnDataPoint(dataPoint(socTypeId, null)))
-        emitter.onNext(OnDataPoint(dataPoint(runtimeTypeId, null)))
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, null)))
         lastRuntimeMs = null
         lastRuntimeEmitAt = 0L

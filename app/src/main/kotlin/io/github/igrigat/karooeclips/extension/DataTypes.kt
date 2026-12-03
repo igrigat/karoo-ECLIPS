@@ -8,9 +8,7 @@ import android.widget.RemoteViews
 import io.github.igrigat.karooeclips.R
 import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.internal.ViewEmitter
-import io.hammerhead.karooext.models.DataType
 import io.hammerhead.karooext.models.UpdateGraphicConfig
-import io.hammerhead.karooext.models.UpdateNumericConfig
 import io.hammerhead.karooext.models.ViewConfig
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -18,32 +16,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 
-/** Lampen-Akku in %. Daten kommen vom [EclipsDevice]; Anzeige wie Karoo-Akku. */
-class SocDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
-    override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
-        emitter.onNext(UpdateNumericConfig(formatDataTypeId = DataType.Type.BATTERY_PERCENT))
-    }
-
-    companion object {
-        const val TYPE_ID = "lamp-soc"
-    }
-}
-
 /**
- * Licht-Restlaufzeit; Wert in Millisekunden (auf ganze Minuten gerundet), formatiert wie
- * „Zeit bis Ziel“ (Restzeit ohne Sekunden).
+ * Das einzige Datenfeld der Extension („ECLIPS“): Lampen-Akku in %, Restlaufzeit (h:mm),
+ * Lade-/Entlade-Pfeil und USB-Symbol in einer grafischen Kachel.
  */
-class RuntimeDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
-    override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
-        emitter.onNext(UpdateNumericConfig(formatDataTypeId = DataType.Type.TIME_TO_DESTINATION))
-    }
-
-    companion object {
-        const val TYPE_ID = "lamp-runtime"
-    }
-}
-
-/** Kombinierte Kachel: Lampen-Akku in % und Restlaufzeit (h:mm) in einem Feld. */
 class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
         emitter.onNext(UpdateGraphicConfig(showHeader = true))
