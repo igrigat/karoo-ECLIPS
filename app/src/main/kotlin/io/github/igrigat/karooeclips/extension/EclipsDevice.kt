@@ -6,7 +6,7 @@ import io.github.igrigat.karooeclips.Settings
 import io.github.igrigat.karooeclips.ble.EclipsBle
 import io.github.igrigat.karooeclips.ble.GattEvent
 import io.github.igrigat.karooeclips.core.EclipsStatus
-import io.github.igrigat.karooeclips.core.RuntimeEstimator
+import io.github.igrigat.karooeclips.core.LampDisplay
 import io.github.igrigat.karooeclips.core.StatusParser
 import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.BatteryStatus
@@ -43,11 +43,8 @@ class EclipsDevice(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val combinedTypeId = DataType.dataTypeId(extension, CombinedDataType.TYPE_ID)
 
-    /** Zuletzt angezeigte Werte (Akku-% und gerundete Restlaufzeit); werden nur einmal pro Minute erneuert. */
-    @Volatile private var lastSocShown: Int? = null
-    @Volatile private var lastRuntimeMs: Long? = null
-    @Volatile private var lastRuntimeEmitAt = 0L
-    @Volatile private var lastCurrentMa: Int? = null
+    /** Was die Kachel zeigt (Akku-%, Restlaufzeit, Aktualisierungsregeln); Zugriff nur synchronisiert. */
+    private val display = LampDisplay()
 
     /** Letzte iBat-Werte (mA) für den Lade-/Entlade-Pfeil, geglättet über ~15 s. */
     private val recentCurrents = ArrayDeque<Int>()
@@ -65,14 +62,13 @@ class EclipsDevice(
     fun connect(emitter: Emitter<DeviceEvent>) {
         val job = scope.launch {
             val parser = StatusParser()
-            val estimator = RuntimeEstimator()
             var backoffMs = MIN_BACKOFF_MS
             while (isActive) {
                 emitter.onNext(OnConnectionStatus(ConnectionStatus.SEARCHING))
                 parser.reset()
-                estimator.reset()
+                synchronized(display) { display.reset() }
                 try {
-                    runSession(emitter, parser, estimator) { backoffMs = MIN_BACKOFF_MS }
+                    runSession(emitter, parser) { backoffMs = MIN_BACKOFF_MS }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -90,7 +86,6 @@ class EclipsDevice(
     private suspend fun runSession(
         emitter: Emitter<DeviceEvent>,
         parser: StatusParser,
-        estimator: RuntimeEstimator,
         onSubscribed: () -> Unit,
     ) = coroutineScope {
         val lastData = AtomicLong(SystemClock.elapsedRealtime())
@@ -117,7 +112,7 @@ class EclipsDevice(
                         parser.feed(event.bytes).forEach { status ->
                             lastData.set(SystemClock.elapsedRealtime())
                             stale.set(false)
-                            emitStatus(emitter, estimator, status)
+                            emitStatus(emitter, status)
                         }
                     }
                 }
@@ -141,28 +136,16 @@ class EclipsDevice(
         watchdog.cancel()
     }
 
-    /**
-     * Aktualisiert die ECLIPS-Kachel. Akku-% und Restlaufzeit (auf ganze Minuten gerundet) höchstens einmal
-     * pro Minute (Wunsch des Nutzers); sofort beim ersten Block und wenn die Laufzeit zwischen „–“ und
-     * einem Wert wechselt. Pfeil und USB-Symbol bei jedem Block.
-     * Gemittelt wird über alle Blöcke. Beginnt eine Entladung (vorher Laden, Dynamo deckt den Verbrauch
-     * oder nur Ruhestrom, jetzt < −50 mA), startet die Mittelung neu. Sonst verfälschen die Werte davor
-     * den ersten angezeigten Wert, der dann eine Minute stehen bleibt (Test 03.12.2026: 15:41 h statt ~2,6 h).
-     */
-    private fun emitStatus(emitter: Emitter<DeviceEvent>, estimator: RuntimeEstimator, status: EclipsStatus) {
+    /** Aktualisiert die ECLIPS-Kachel; welche Werte wann erscheinen, entscheidet [LampDisplay]. */
+    private fun emitStatus(emitter: Emitter<DeviceEvent>, status: EclipsStatus) {
         emitter.onNext(OnConnectionStatus(ConnectionStatus.CONNECTED))
-        val now = SystemClock.elapsedRealtime()
-        status.batteryCurrentMa?.let { current ->
-            val previous = lastCurrentMa
-            if (previous != null && previous >= -TREND_THRESHOLD_MA && current < -TREND_THRESHOLD_MA) {
-                Log.i(TAG, "Entladung beginnt ($previous → $current mA): Mittelung der Restlaufzeit neu gestartet")
-                estimator.reset()
-            }
-            lastCurrentMa = current
-            estimator.addSample(now, current)
+        val current = status.batteryCurrentMa
+        val (shown, phaseChanged) = synchronized(display) {
+            display.update(SystemClock.elapsedRealtime(), status.socPercent, current, settings.capacityAh) to
+                display.phaseChanged
         }
-        val remainingMs = estimator.remainingMs(settings.capacityAh, status.socPercent)
-        Log.d(TAG, "SOC ${status.socPercent}% iBat ${status.batteryCurrentMa} mA → Rest ${remainingMs?.div(60_000)} min")
+        if (phaseChanged) Log.i(TAG, "Wechsel Entladen ↔ nicht Entladen ($current mA): Mittelung neu gestartet")
+        Log.d(TAG, "SOC ${status.socPercent}% iBat $current mA → angezeigt ${shown.socPercent}%, ${shown.runtimeMs?.div(60_000)} min")
         val diag = DIAG_FIELDS.joinToString(" ") { "$it=${status.raw[it]}" }
         if (diag != lastDiagFields) {
             lastDiagFields = diag
@@ -170,20 +153,13 @@ class EclipsDevice(
         }
 
         emitter.onNext(OnBatteryStatus(BatteryStatus.fromPercentage(status.socPercent)))
-        val roundedMs = remainingMs?.let { ((it + 30_000) / 60_000) * 60_000 }
-        val availabilityChanged = (roundedMs == null) != (lastRuntimeMs == null)
-        if (lastRuntimeEmitAt == 0L || availabilityChanged || now - lastRuntimeEmitAt >= RUNTIME_UPDATE_MS) {
-            lastRuntimeEmitAt = now
-            lastRuntimeMs = roundedMs
-            lastSocShown = status.socPercent
-        }
-        // Kombinierte Kachel: Datenpunkt hält das Feld „verbunden“, Anzeige kommt aus LampState.
+        // Datenpunkt hält das Feld „verbunden“; die Anzeige selbst kommt aus LampState.
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, status.socPercent.toDouble())))
         LampState.update(
             LampReading(
-                lastSocShown ?: status.socPercent,
-                lastRuntimeMs,
-                trendFor(status.batteryCurrentMa),
+                shown.socPercent,
+                shown.runtimeMs,
+                trendFor(current),
                 usbConnected = status.usbConnected == true,
             ),
         )
@@ -192,10 +168,7 @@ class EclipsDevice(
     /** Leere Werte → Karoo zeigt „–“. */
     private fun emitNoData(emitter: Emitter<DeviceEvent>) {
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, null)))
-        lastSocShown = null
-        lastRuntimeMs = null
-        lastRuntimeEmitAt = 0L
-        lastCurrentMa = null
+        synchronized(display) { display.reset() }
         synchronized(recentCurrents) { recentCurrents.clear() }
         LampState.update(null)
     }
@@ -229,7 +202,6 @@ class EclipsDevice(
         private const val RECONNECT_AFTER_MS = 30_000L
         /** Diagnose: so viele Rohdaten-Pakete pro Verbindung ins Log schreiben. */
         private const val RAW_LOG_LIMIT = 3
-        private const val RUNTIME_UPDATE_MS = 60_000L
         /** Felder mit (noch) unklarer Bedeutung, deren Änderungen geloggt werden. */
         private val DIAG_FIELDS = listOf("Chg", "USB", "FL", "RL", "BL", "Power State", "Paired_Conn", "VAC1", "VAC2")
         private const val TREND_SAMPLES = 3          // 3 Blöcke à 5 s

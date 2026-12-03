@@ -10,16 +10,17 @@ The extension polls the lamp about every 5 seconds and shows everything in one g
 
 | Display | Meaning | Update rate |
 |---|---|---|
-| **Battery %** | state of charge as reported by the lamp | at most once per minute |
-| **Remaining runtime** (h:mm) | estimated light duration at the current consumption: capacity × state of charge ÷ average discharge current over the last 60 s | at most once per minute; switching between a value and "–" immediately |
+| **Battery %** | state of charge as reported by the lamp | together with the remaining runtime |
+| **Remaining runtime** (h:mm) | estimated light duration at the current consumption: capacity × state of charge ÷ average discharge current over the last 60 s | at most once per minute; during the first minute of discharging and when switching between a value and "–" immediately |
 | **Arrow** | green ▲ = battery is charging (hub dynamo or charger), red ▼ = battery is discharging, grey dot = balanced | average of the last ~15 s |
 | **USB symbol** | something is plugged into the lamp's USB port (a charger or a device being charged) | with every lamp report (~every 5 s) |
 
 The remaining runtime shows "–" while the battery is not discharging: lights off, the dynamo covers the
 consumption, or the lamp is charging. It therefore tells you how long the light lasts without help from the
-dynamo (standing still, riding slowly). When discharging starts, e.g. lights on or charger unplugged,
-the averaging restarts. The first value appears a few seconds later and becomes more accurate within
-the first minute.
+dynamo (standing still, riding slowly). Whenever discharging starts or stops (lights on/off, charger plugged in or unplugged, dynamo
+starts or stops covering the consumption), the averaging restarts, so "–" or a fresh value appears
+within seconds. During the first minute of discharging the value follows every lamp report, because
+the lamp draws less current while it powers up.
 
 Without a connection to the lamp (no data for more than 15 s) the field shows "–".
 
@@ -40,10 +41,10 @@ The settings screen is in English, or German if the Karoo is set to German.
    Bluetooth permission.
 2. Enter the lamp's **pairing code**: according to the ECLIPS manual, the last 6 digits of the serial
    number (including leading zeros). The lamp can only be read once paired.
+   The Canyon app can stay connected to the lamp at the same time.
 3. Optionally adjust the **battery capacity** (default 3.5 Ah = the ECLIPS battery), then tap **Save**.
-4. Disconnect the Canyon app on your phone, as the lamp only allows one connection.
-5. Karoo → Sensors → Add sensor → **"Canyon Power Supply"**.
-6. Add the data field **"ECLIPS"** (category "Canyon ECLIPS") to a page.
+4. Karoo → Sensors → Add sensor → **"Canyon Power Supply"**.
+5. Add the data field **"ECLIPS"** (category "Canyon ECLIPS") to a page.
 
 ## Building
 

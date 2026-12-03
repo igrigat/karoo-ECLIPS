@@ -5,7 +5,7 @@
     <string name="extension_name">Canyon ECLIPS</string>
     <string name="combined_name">ECLIPS</string>
     <string name="combined_description">Lamp battery in %, estimated remaining light runtime, charging/discharging state and USB in one field</string>
-    <string name="pairing_hint">Pair the lamp: Karoo → Sensors → Add sensor → \"Canyon Power Supply\". Disconnect the Canyon app on your phone first.</string>
+    <string name="pairing_hint">Pair the lamp: Karoo → Sensors → Add sensor → \"Canyon Power Supply\".</string>
     <string name="grant_permissions">Grant Bluetooth permission</string>
     <string name="permissions_ok">Bluetooth permission: granted</string>
     <string name="permissions_missing">Bluetooth permission: missing</string>
