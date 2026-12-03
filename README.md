@@ -68,6 +68,6 @@ Copyright 2026 igrigat
 
 Licensed under the [Apache License, Version 2.0](LICENSE).
 
-Canyon and ECLIPS are trademarks of Canyon Bicycles GmbH; Hammerhead and Karoo are trademarks of
-SRAM LLC. They are used here only to describe compatibility. This project is not affiliated with,
-endorsed by or supported by these companies.
+Canyon, ECLIPS, Hammerhead, Karoo and SRAM are trademarks of their respective owners. They are used
+here only to describe compatibility. This project is not affiliated with, endorsed by or supported by
+these companies.
