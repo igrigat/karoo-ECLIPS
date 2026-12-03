@@ -1,6 +1,7 @@
-# karoo-ECLIPS
+# ECLIPS Gauge
 
-Hammerhead Karoo extension for the Canyon ECLIPS lighting system (Bluetooth name "Canyon Power Supply").
+Battery and runtime gauge for the Canyon ECLIPS lighting system on Hammerhead Karoo
+(Bluetooth name "Canyon Power Supply").
 ECLIPS stands for *Endless Charge & Lighting Integrated Power System*.
 Not an official Canyon or Hammerhead product.
 
@@ -37,14 +38,14 @@ on your phone and share it with the Hammerhead Companion app.
 
 The settings screen is in English, or German if the Karoo is set to German.
 
-1. On the Karoo, open the app **"ECLIPS Lamp Battery"** ("ECLIPS Lampen-Akku" in German) and grant the
+1. On the Karoo, open the app **"ECLIPS Gauge"** and grant the
    Bluetooth permission.
 2. Enter the lamp's **pairing code**: according to the ECLIPS manual, the last 6 digits of the serial
    number (including leading zeros). The lamp can only be read once paired.
    The Canyon app can stay connected to the lamp at the same time.
 3. Optionally adjust the **battery capacity** (default 3.5 Ah = the ECLIPS battery), then tap **Save**.
 4. Karoo → Sensors → Add sensor → **"Canyon Power Supply"**.
-5. Add the data field **"ECLIPS"** (category "Canyon ECLIPS") to a page.
+5. Add the data field **"ECLIPS"** (category "ECLIPS Gauge") to a page.
 
 ## Building
 

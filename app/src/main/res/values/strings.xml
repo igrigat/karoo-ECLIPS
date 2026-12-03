@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Default (English). German translation in values-de/strings.xml. -->
 <resources>
-    <string name="app_name">ECLIPS Lamp Battery</string>
-    <string name="extension_name">Canyon ECLIPS</string>
+    <string name="app_name">ECLIPS Gauge</string>
+    <string name="extension_name">ECLIPS Gauge</string>
     <string name="combined_name">ECLIPS</string>
     <string name="combined_description">Lamp battery in %, estimated remaining light runtime, charging/discharging state and USB in one field</string>
     <string name="pairing_hint">Pair the lamp: Karoo → Sensors → Add sensor → \"Canyon Power Supply\".</string>
