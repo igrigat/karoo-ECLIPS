@@ -61,3 +61,13 @@ Without these entries the build produces an unsigned APK.
 
 For a new version, increase `versionCode`/`versionName` in `app/build.gradle.kts` **and** in
 `app/manifest.json`. The manifest describes the extension for Karoo app distribution.
+
+## License
+
+Copyright 2026 igrigat
+
+Licensed under the [Apache License, Version 2.0](LICENSE).
+
+Canyon and ECLIPS are trademarks of Canyon Bicycles GmbH; Hammerhead and Karoo are trademarks of
+SRAM LLC. They are used here only to describe compatibility. This project is not affiliated with,
+endorsed by or supported by these companies.
