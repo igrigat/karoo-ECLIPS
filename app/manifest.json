@@ -3,10 +3,14 @@
   "packageName": "io.github.igrigat.karooeclips",
   "iconUrl": "https://github.com/igrigat/karoo-ECLIPS/releases/latest/download/karoo-eclips.png",
   "latestApkUrl": "https://github.com/igrigat/karoo-ECLIPS/releases/latest/download/karoo-eclips.apk",
-  "latestVersion": "0.1.0",
-  "latestVersionCode": 1,
+  "latestVersion": "0.1.1",
+  "latestVersionCode": 2,
   "developer": "igrigat",
-  "description": "Shows the battery of the Canyon ECLIPS lighting system (\"Canyon Power Supply\") on your Karoo.\nOne data field \"ECLIPS\": battery level in %, estimated remaining light runtime (h:mm), a green/red arrow showing whether the hub dynamo or a charger is charging the battery or the lights are draining it, and a USB symbol when something is plugged into the lamp's USB port.\nSetup: open the app, grant Bluetooth permission and enter the pairing code (last 6 digits of the ECLIPS serial number), then add \"Canyon Power Supply\" under Sensors. Disconnect the Canyon app on your phone first.\nNot affiliated with Canyon. Settings screen currently in German.",
-  "releaseNotes": "First release: combined ECLIPS data field with battery %, remaining runtime, charge/discharge arrow and USB indicator.",
-  "tags": ["sensors", "lights", "battery"]
+  "description": "Shows the battery of the Canyon ECLIPS lighting system (\"Canyon Power Supply\") on your Karoo.\nOne data field \"ECLIPS\": battery level in %, estimated remaining light runtime (h:mm), a green/red arrow showing whether the hub dynamo or a charger is charging the battery or the lights are draining it, and a USB symbol when something is plugged into the lamp's USB port.\nSetup: open the app, grant Bluetooth permission and enter the pairing code (last 6 digits of the ECLIPS serial number), then add \"Canyon Power Supply\" under Sensors. Disconnect the Canyon app on your phone first.\nNot affiliated with Canyon or Hammerhead. Settings screen in English and German.",
+  "releaseNotes": "Battery % and remaining runtime now update at most once per minute (arrow and USB symbol still every ~5 s). Settings screen in English (German on German devices).",
+  "tags": [
+    "sensors",
+    "lights",
+    "battery"
+  ]
 }

@@ -43,7 +43,8 @@ class EclipsDevice(
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val combinedTypeId = DataType.dataTypeId(extension, CombinedDataType.TYPE_ID)
 
-    /** Zuletzt gemeldete (gerundete) Restlaufzeit; wird nur einmal pro Minute erneuert. */
+    /** Zuletzt angezeigte Werte (Akku-% und gerundete Restlaufzeit); werden nur einmal pro Minute erneuert. */
+    @Volatile private var lastSocShown: Int? = null
     @Volatile private var lastRuntimeMs: Long? = null
     @Volatile private var lastRuntimeEmitAt = 0L
     @Volatile private var lastCurrentMa: Int? = null
@@ -141,8 +142,9 @@ class EclipsDevice(
     }
 
     /**
-     * Aktualisiert die ECLIPS-Kachel. SOC bei jedem Block; die Restlaufzeit (auf ganze Minuten gerundet) sofort,
-     * wenn sie zwischen „–“ und einem Wert wechselt, ansonsten höchstens einmal pro Minute.
+     * Aktualisiert die ECLIPS-Kachel. Akku-% und Restlaufzeit (auf ganze Minuten gerundet) höchstens einmal
+     * pro Minute (Wunsch des Nutzers); sofort beim ersten Block und wenn die Laufzeit zwischen „–“ und
+     * einem Wert wechselt. Pfeil und USB-Symbol bei jedem Block.
      * Gemittelt wird über alle Blöcke. Beginnt eine Entladung (vorher Laden, Dynamo deckt den Verbrauch
      * oder nur Ruhestrom, jetzt < −50 mA), startet die Mittelung neu. Sonst verfälschen die Werte davor
      * den ersten angezeigten Wert, der dann eine Minute stehen bleibt (Test 03.12.2026: 15:41 h statt ~2,6 h).
@@ -173,12 +175,13 @@ class EclipsDevice(
         if (lastRuntimeEmitAt == 0L || availabilityChanged || now - lastRuntimeEmitAt >= RUNTIME_UPDATE_MS) {
             lastRuntimeEmitAt = now
             lastRuntimeMs = roundedMs
+            lastSocShown = status.socPercent
         }
         // Kombinierte Kachel: Datenpunkt hält das Feld „verbunden“, Anzeige kommt aus LampState.
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, status.socPercent.toDouble())))
         LampState.update(
             LampReading(
-                status.socPercent,
+                lastSocShown ?: status.socPercent,
                 lastRuntimeMs,
                 trendFor(status.batteryCurrentMa),
                 usbConnected = status.usbConnected == true,
@@ -189,6 +192,7 @@ class EclipsDevice(
     /** Leere Werte → Karoo zeigt „–“. */
     private fun emitNoData(emitter: Emitter<DeviceEvent>) {
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, null)))
+        lastSocShown = null
         lastRuntimeMs = null
         lastRuntimeEmitAt = 0L
         lastCurrentMa = null
