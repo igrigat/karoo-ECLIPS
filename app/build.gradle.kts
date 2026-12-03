@@ -15,8 +15,23 @@ android {
         versionName = "0.1.0"
     }
 
+    // Release-Signierung: Schlüssel und Passwörter kommen aus der lokalen gradle.properties
+    // (eclips.storeFile/storePassword/keyAlias/keyPassword), nie aus dem Repo.
+    val releaseStoreFile = providers.gradleProperty("eclips.storeFile").orNull
+    signingConfigs {
+        if (releaseStoreFile != null) {
+            create("release") {
+                storeFile = file(releaseStoreFile)
+                storePassword = providers.gradleProperty("eclips.storePassword").get()
+                keyAlias = providers.gradleProperty("eclips.keyAlias").get()
+                keyPassword = providers.gradleProperty("eclips.keyPassword").get()
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseStoreFile != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
