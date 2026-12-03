@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      Textfarbe der grafischen Kachel. Der Karoo meldet dem System dauerhaft Nachtmodus und
+      steuert sein helles/dunkles Design nur in der eigenen App; Theme-Attribute liefern deshalb
+      eine dunkle Farbe. Fest Weiß passt zum dunklen Karoo-Design (hell: noch offen).
+    -->
+    <color name="lamp_text">#FFFFFFFF</color>
+</resources>

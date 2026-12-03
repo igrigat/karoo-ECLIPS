@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 
@@ -44,8 +45,10 @@ class MainActivity : Activity() {
         }
         permissionText = TextView(this)
 
-        setContentView(
-            LinearLayout(this).apply {
+        // ScrollView: Auf dem Karoo-Display passen nicht alle Felder auf eine Seite.
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(pad, pad, pad, pad)
                 addView(TextView(this@MainActivity).apply {
@@ -85,8 +88,8 @@ class MainActivity : Activity() {
                         }
                     }
                 })
-            },
-        )
+            })
+        })
         requestPermissions()
     }
 

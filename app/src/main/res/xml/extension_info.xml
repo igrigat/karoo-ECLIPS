@@ -18,4 +18,10 @@
         graphical="false"
         previewValue="9000000"
         icon="@drawable/ic_eclips" />
+    <DataType
+        typeId="lamp-combined"
+        displayName="@string/combined_name"
+        description="@string/combined_description"
+        graphical="true"
+        icon="@drawable/ic_eclips" />
 </ExtensionInfo>

@@ -19,7 +19,11 @@ import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import java.util.UUID
@@ -100,6 +104,8 @@ class EclipsBle(
         val device: BluetoothDevice = adapter?.getRemoteDevice(address)
             ?: throw IllegalStateException("Bluetooth nicht verfügbar")
         var mtu = 23
+        var rx: BluetoothGattCharacteristic? = null
+        var pollJob: Job? = null
 
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -119,9 +125,11 @@ class EclipsBle(
             }
 
             override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
-                val tx = gatt.getService(NUS_SERVICE)?.getCharacteristic(NUS_TX)
-                if (status != BluetoothGatt.GATT_SUCCESS || tx == null) {
-                    close(IllegalStateException("NUS-TX nicht gefunden (status $status)"))
+                val service = gatt.getService(NUS_SERVICE)
+                val tx = service?.getCharacteristic(NUS_TX)
+                rx = service?.getCharacteristic(NUS_RX)
+                if (status != BluetoothGatt.GATT_SUCCESS || tx == null || rx == null) {
+                    close(IllegalStateException("NUS-TX/RX nicht gefunden (status $status)"))
                     return
                 }
                 gatt.setCharacteristicNotification(tx, true)
@@ -129,7 +137,16 @@ class EclipsBle(
                     close(IllegalStateException("CCCD fehlt"))
                     return
                 }
-                val value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                // NUS-TX ist normalerweise Notify; falls die Lampe nur Indicate anbietet, das nehmen.
+                val props = tx.properties
+                val value = if (props and BluetoothGattCharacteristic.PROPERTY_NOTIFY == 0 &&
+                    props and BluetoothGattCharacteristic.PROPERTY_INDICATE != 0
+                ) {
+                    BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
+                } else {
+                    BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                }
+                Log.i(TAG, "TX-Properties 0x${props.toString(16)}, CCCD-Wert ${value.joinToString { "%02x".format(it) }}")
                 if (Build.VERSION.SDK_INT >= 33) {
                     gatt.writeDescriptor(cccd, value)
                 } else {
@@ -145,10 +162,22 @@ class EclipsBle(
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     Log.i(TAG, "Notifications aktiv")
                     trySend(GattEvent.Subscribed(mtu))
+                    // Die Lampe sendet nur auf Anfrage: wie die Canyon-App alle 5 s GET_DEVICE_INFO schicken.
+                    pollJob?.cancel()
+                    pollJob = launch {
+                        while (isActive) {
+                            requestDeviceInfo(gatt, rx ?: break)
+                            delay(POLL_INTERVAL_MS)
+                        }
+                    }
                 } else {
                     // z. B. 5/15 = Authentifizierung nötig → Bonding/Passkey erforderlich
                     close(IllegalStateException("CCCD-Schreiben fehlgeschlagen (status $status)"))
                 }
+            }
+
+            override fun onServiceChanged(gatt: BluetoothGatt) {
+                Log.w(TAG, "Lampe meldet geänderte GATT-Tabelle (Service Changed)")
             }
 
             // API 33+
@@ -179,6 +208,7 @@ class EclipsBle(
         Log.i(TAG, "Verbinde mit $address (Bond-Status ${device.bondState})")
         val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         awaitClose {
+            pollJob?.cancel()
             runCatching { context.unregisterReceiver(receiver) }
             Log.i(TAG, "Schließe GATT $address")
             runCatching { gatt.disconnect() }
@@ -186,14 +216,36 @@ class EclipsBle(
         }
     }
 
+    /** Schreibt den Ein-Byte-Befehl GET_DEVICE_INFO auf RX; die Antwort kommt als Notification auf TX. */
+    private fun requestDeviceInfo(gatt: BluetoothGatt, rx: BluetoothGattCharacteristic) {
+        val cmd = byteArrayOf(CMD_GET_DEVICE_INFO)
+        val ok = if (Build.VERSION.SDK_INT >= 33) {
+            gatt.writeCharacteristic(rx, cmd, rx.writeType) == BluetoothGatt.GATT_SUCCESS
+        } else {
+            @Suppress("DEPRECATION")
+            rx.value = cmd
+            @Suppress("DEPRECATION")
+            gatt.writeCharacteristic(rx)
+        }
+        if (!ok) Log.w(TAG, "GET_DEVICE_INFO konnte nicht geschrieben werden")
+    }
+
     companion object {
         private const val TAG = "EclipsBle"
         const val DEVICE_NAME = "Canyon Power Supply"
         const val REQUESTED_MTU = 247
 
+        /**
+         * Befehle der Lampe (je 1 Byte auf RX), aus der Canyon-App (Android 8.6.0) ermittelt:
+         * GET_DEVICE_INFO 14, Frontlicht an 3 / aus 4, Rücklicht an 5 / aus 6.
+         */
+        private const val CMD_GET_DEVICE_INFO: Byte = 0x0E
+        private const val POLL_INTERVAL_MS = 5_000L
+
         /** BluetoothDevice.PAIRING_VARIANT_PASSKEY ist @hide. */
         private const val PAIRING_VARIANT_PASSKEY = 1
         val NUS_SERVICE: UUID = UUID.fromString("6E400001-B5A3-F393-E0A9-E50E24DCCA9E")
+        val NUS_RX: UUID = UUID.fromString("6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
         val NUS_TX: UUID = UUID.fromString("6E400003-B5A3-F393-E0A9-E50E24DCCA9E")
         val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
     }

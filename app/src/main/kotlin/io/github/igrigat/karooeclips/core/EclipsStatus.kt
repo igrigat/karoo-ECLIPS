@@ -15,6 +15,13 @@ data class EclipsStatus(
     val usbConnected: Boolean?,
     val firmware: String?,
 ) {
+    /**
+     * Alle Key/Value-Paare des Blocks, für Diagnose (Felder mit noch unklarer Bedeutung).
+     * Bewusst kein Konstruktor-Parameter, damit es nicht in equals/hashCode eingeht.
+     */
+    var raw: Map<String, String> = emptyMap()
+        internal set
+
     companion object {
         private val INT = Regex("-?\\d+")
 
@@ -29,7 +36,7 @@ data class EclipsStatus(
                 rearLightOn = fields["RL"]?.firstInt()?.let { it != 0 },
                 usbConnected = fields["USB"]?.firstInt()?.let { it != 0 },
                 firmware = fields["FW"],
-            )
+            ).also { it.raw = fields }
         }
 
         private fun String.firstInt(): Int? = INT.find(this)?.value?.toIntOrNull()

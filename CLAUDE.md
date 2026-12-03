@@ -17,12 +17,16 @@ der Canyon-ECLIPS-Beleuchtung per BLE liest und als Datenfelder anzeigt.
 | Rolle | UUID |
 |---|---|
 | Nordic UART Service | `6E400001-B5A3-F393-E0A9-E50E24DCCA9E` |
-| RX (Write, App → Gerät) | `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` – wird NICHT benötigt |
+| RX (Write, App → Gerät) | `6E400002-B5A3-F393-E0A9-E50E24DCCA9E` – Befehle, z. B. `0x0E` |
 | TX (Notify, Gerät → App) | `6E400003-B5A3-F393-E0A9-E50E24DCCA9E` |
 
 ### Verhalten
-- Nach Aktivieren der Notifications (CCCD 0x2902 auf TX) sendet das Gerät
-  **unaufgefordert alle ~5 s** einen Statusblock. Kein Befehl nötig.
+- **Die Lampe sendet nur auf Anfrage.** Ermittelt aus der Canyon-App (Android 8.6.0, `com.canyon.connected`,
+  dekompiliert in `/Volumes/Data/Canyon-APK/src`, Klassen `ut4`/`hv4`/`iv4`/`wt4`): Die App aktiviert
+  Notifications auf TX, fordert MTU 498 an und schreibt dann **alle 5000 ms das Byte `0x0E`
+  (GET_DEVICE_INFO) auf RX**. Darauf antwortet die Lampe mit dem Statusblock (UTF-8).
+  Weitere Ein-Byte-Befehle: Frontlicht an `0x03` / aus `0x04`, Rücklicht an `0x05` / aus `0x06`.
+  (Frühere Annahme „sendet unaufgefordert“ stammte aus nRF Connect, während die Canyon-App parallel pollte.)
 - Abo geht bei jedem Reconnect verloren → CCCD bei jeder Verbindung neu setzen.
 - Ein Block ≈ 200 Byte ASCII in EINER Notification (iPhone mit großer MTU).
   Auf Android unbedingt `requestMtu(247)` vor dem Abo; Parser trotzdem
@@ -33,8 +37,14 @@ der Canyon-ECLIPS-Beleuchtung per BLE liest und als Datenfelder anzeigt.
   Sensor steht dauerhaft auf „Suchen“. Karoo zeigt keinen Android-Kopplungsdialog.
   Lösung im Code: `EclipsBle` fängt `ACTION_PAIRING_REQUEST` ab und sendet `setPin(code)`;
   Code wird in der Settings-Activity eingetragen.
-- Kopplungscode: in der Canyon-App per QR-Code-Scan. Code liegt noch nicht vor
-  (Ticket bei Canyon offen, Stand 02.12.2026). Format des QR-Inhalts noch unbekannt.
+- Kopplungscode: in der Canyon-App per QR-Code-Scan. QR vom Canyon-Service (03.12.2026)
+  enthält nur JSON `{"mac":"<MAC>","sn":"<Seriennummer>"}` – MAC passt zur
+  Lampe, keine PIN. Laut ECLIPS-Anleitung ist der Kopplungscode = **letzte 6 Ziffern der
+  Seriennummer** (führende Nullen gehören dazu). Konkrete Werte NICHT ins Repo (öffentlich!) –
+  sie stehen lokal in `GERAET.local.md` (per .gitignore ausgeschlossen).
+- Lampe startet mit Variante 2 (PASSKEY_CONFIRMATION). Die beantwortet `EclipsBle`
+  bisher nicht (nur PIN/PASSKEY) – Bestätigung bräuchte `setPairingConfirmation`,
+  das normalen Apps (ohne BLUETOOTH_PRIVILEGED) verwehrt ist.
 
 ### Beispielblock (Licht an)
 ```
@@ -57,6 +67,33 @@ Paired_Conn: 1
 VAC1: 0
 VAC2: 3086
 ```
+
+### Garagentest 03.12.2026 10:25–10:32 (Interpretation, teils noch zu bestätigen)
+- Lichtmodi am Strom erkennbar (ohne Dynamo): Tagfahrlicht ≈ −350 mA, Abblendlicht ≈ −820 mA,
+  Fernlicht ≈ −1300 mA, aus ≈ −5 mA. Moduswechsel selbst erzeugen KEIN Ereignis.
+- `Event received: <n>` (vermutet): 137/135 = Licht an, 130 = Dynamo liefert, 134 = Dynamo aus,
+  141 = Gerät an USB-Ausgang angesteckt, 142 = abgezogen, 129/138/133 = Ladekabel an/aus (Burst).
+- `USB: 1` = irgendetwas am USB-Anschluss (sowohl Ladegerät als auch zu ladendes Gerät).
+  Ladegerät: iBat positiv (+340/+800 mA), `Chg: 3, 2`, `Power State: 2`, `VAC1` ≈ 8500–9000.
+  Verbraucher am USB: iBat ≈ 150–180 mA negativer als ohne.
+- `VAC1` = vermutlich Eingangsspannung (mV); klingt nach Abziehen des Kabels langsam ab.
+- `Chg: 3, x` tritt auch bei laufendem Dynamo auf; `Paired_Conn` = Anzahl gekoppelter Geräte (jetzt 2).
+- Kachel-Farbe: Karoo meldet dem System fest Nachtmodus (`cmd uimode night` → yes, gesperrt),
+  helles/dunkles Karoo-Design ist nur app-intern. Theme-Attribute liefern dunkle Schrift → in der
+  Kachel fest `@color/lamp_text` = Weiß (passt zum dunklen Design; helles Design ungeklärt).
+  Titel der kombinierten Kachel: „ECLIPS“ (zweispaltig ist mehr zu lang).
+- USB-Symbol in der Kachel (rechts neben der Laufzeit): sichtbar bei `USB: 1`, egal ob Verbraucher
+  oder Ladegerät – ob die Lampe dabei geladen oder entladen wird, zeigt der Pfeil (Wunsch des Nutzers).
+- Kachelgröße: Auto-Size (autoSizeTextType) greift in der Karoo-Darstellung NICHT. ViewConfig zweispaltig:
+  view=(238, 142) px, textSize=46 (sp), density 1,875. Größen daher fest aus `config.textSize`:
+  Anordnung: Symbole (Pfeil/USB) links, Werte rechtsbündig am Rand wie Karoo-Felder.
+  Akku-% 0,44×, Laufzeit 0,27× (+4dp Abstand unten), Symbole 0,75× der %-Schrift (per setViewLayoutWidth/Height, API 31+).
+  Prüfen am Schreibtisch: `adb exec-out screencap -p > shot.png` (für echte Werte kurz die
+  Vorschau-Daten erzwingen, danach zurücknehmen).
+- Restlaufzeit-Logik (EclipsDevice): Wechsel „–“ ↔ Wert sofort melden, sonst max. 1×/min.
+  Mittelung (60 s) startet neu, sobald eine Entladung beginnt (vorher ≥ −50 mA, jetzt < −50 mA),
+  sonst ziehen Ruhe-/Dynamo-/Ladewerte den ersten Wert hoch (Test 11:03: 15:41 h statt ~2,6 h).
+- Parser-Eigenheit: Block gilt bei `VAC2:` als fertig, daher fehlt der VAC2-Wert (unkritisch).
 
 ### Feldbedeutung (soweit bekannt)
 - `SOC` – Ladezustand in % (vom Gerät berechnet, stabil unter Last) → Hauptwert
@@ -104,7 +141,8 @@ Paket `io.github.igrigat.karooeclips`, Extension-ID `eclips`, karoo-ext 1.1.10, 
 | `core/RuntimeEstimator.kt` | iBat-Mittel über 60 s → Restlaufzeit in ms, null bei > −50 mA |
 | `ble/EclipsBle.kt` | Scan nach Name, GATT-Session: connect → MTU 247 → discover → CCCD |
 | `extension/EclipsDevice.kt` | Karoo-Device: Reconnect (2→30 s Backoff), Watchdog 15 s „–“, 30 s Neuverbindung |
-| `extension/DataTypes.kt` | `lamp-soc` (Format BATTERY_PERCENT), `lamp-runtime` (Format ELAPSED_TIME, Wert in ms) |
+| `extension/DataTypes.kt` | `lamp-soc` (BATTERY_PERCENT), `lamp-runtime` (TIME_TO_DESTINATION, ms auf Minuten gerundet, 1×/min), `lamp-combined` (grafisch: % + h:mm) |
+| `extension/LampState.kt` | prozessweiter StateFlow, aus dem die kombinierte Kachel liest |
 | `extension/EclipsExtension.kt` | Service, startScan/connectDevice, RequestBluetooth |
 | `MainActivity.kt` | Berechtigungen anfragen, Kapazität (Ah) und Kopplungscode speichern |
 
@@ -113,6 +151,26 @@ Am Gerät zu prüfen:
 - Formatiert ELAPSED_TIME die ms-Werte als h:mm?
 - Wird `setPin` akzeptiert, obwohl zuerst Variante 2 (Passkey-Bestätigung) kommt?
 - Karoo 3 = Android 12 (API 32), Lampe MAC F2:95:80:87:A0:F0; Scan/Discovery/MTU 247 funktionieren.
+- Kopplung mit dem Code funktioniert (03.12.2026: Bond-Status 12, CCCD-Abo aktiv). Danach kamen aber
+  30 s lang keine geparsten Blöcke → Watchdog-Reconnect. Diagnose: `EclipsDevice` loggt die ersten
+  10 Rohdaten-Pakete pro Verbindung („Rohdaten … B“).
+- Test 03.12.2026 09:16: mehrfach verbunden + gebondet + „Notifications aktiv“, aber **0 Rohdaten-Pakete**
+  → Lampe sendet an den Karoo nichts. Hypothesen: (a) TX nur Indicate statt Notify, (b) Lampe braucht
+  einen Befehl/Handshake auf RX (vermutlich sendet ihn die Canyon-App), (c) Handy/Canyon-App war
+  parallel verbunden. → Ursache war (b), siehe „Verhalten“. `EclipsBle` pollt jetzt alle 5 s mit `0x0E`
+  Garagentest 03.12.2026 09:32 erfolgreich: Block alle 5 s, SOC 59→58 %, Restlaufzeit plausibel.
+  Rad dreht → Nabendynamo lädt mit, daher echte `iBat: 0 mA`-Werte bei Licht an (nicht herausfiltern!).
+  Beim Moduswechsel sendet die Lampe zusätzlich `Event received: <n>` (19 B) – wird ignoriert.
+- Build 09:36: Restlaufzeit ohne Sekunden + nur 1×/min, neue kombinierte Kachel mit Pfeil
+  (grün ▲ iBat-Mittel 15 s > +50 mA = lädt, rot ▼ < −50 mA = entlädt, grauer Punkt dazwischen). Garagentest steht aus;
+  für die neue Kachel muss der Sensor evtl. entfernt und neu hinzugefügt werden (Karoo speichert die
+  Datentypen beim Koppeln).
+- Zu (b): Beim ursprünglichen nRF-Connect-Test war das iPhone mit der Lampe gekoppelt, die Canyon-App
+  kann also schon einen Startbefehl geschickt haben (iOS teilt sich die BLE-Verbindung zwischen Apps).
+  Die Annahme „kein Befehl nötig“ ist damit unbelegt.
+- **Testablauf:** Rad steht in der Garage, Entwicklung im Büro → am Karoo nie mit Kabel testen.
+  Installieren per USB, Test in der Garage, danach anstecken und `adb logcat -d` aus dem Puffer
+  lesen (Puffer vorher mit `adb logcat -G 16M` vergrößern, gilt bis zum Neustart).
 - Achtung: „App is scanning too frequently“ – Android blockt > 5 Scan-Starts / 30 s still.
 
 ## Build-Umgebung (Mac mini)

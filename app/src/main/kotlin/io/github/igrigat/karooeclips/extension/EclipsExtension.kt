@@ -25,7 +25,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
     private val devices = ConcurrentHashMap<String, EclipsDevice>()
 
     override val types by lazy {
-        listOf(SocDataType(extension), RuntimeDataType(extension))
+        listOf(SocDataType(extension), RuntimeDataType(extension), CombinedDataType(extension))
     }
 
     override fun onCreate() {

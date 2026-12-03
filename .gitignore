@@ -6,3 +6,6 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# Private Gerätedaten (Seriennummer, Kopplungscode)
+*.local.md
