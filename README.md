@@ -96,7 +96,11 @@ riding, charging) and, if possible, attach a log (`adb logcat -s EclipsBle Eclip
 
 If ECLIPS Gauge lights up your rides, a coffee (or an energy gel) is much appreciated!
 
-[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-igrigat-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/igrigat)
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a-Coffee-1f6feb?style=for-the-badge&logo=buymeacoffee&logoColor=white&labelColor=555555)](https://buymeacoffee.com/igrigat)
+[![PayPal](https://img.shields.io/badge/PayPal-Me-1f6feb?style=for-the-badge&logo=paypal&logoColor=white&labelColor=555555)](https://paypal.me/Grigat)
+[![GitHub stars](https://img.shields.io/github/stars/igrigat/karoo-ECLIPS?style=for-the-badge&logo=github&label=Stars&color=1f6feb&labelColor=555555)](https://github.com/igrigat/karoo-ECLIPS/stargazers)
+
+Using ECLIPS Gauge regularly? A ⭐ on GitHub costs nothing and helps other ECLIPS riders find it.
 
 ## License
 
