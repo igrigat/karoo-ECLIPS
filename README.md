@@ -82,6 +82,22 @@ Without these entries the build produces an unsigned APK.
 For a new version, increase `versionCode`/`versionName` in `app/build.gradle.kts` **and** in
 `app/manifest.json`. The manifest describes the extension for Karoo app distribution.
 
+## Feedback & Contributing
+
+Bug reports, ideas and pull requests are welcome in the
+[issues](https://github.com/igrigat/karoo-ECLIPS/issues).
+
+Feedback from other ECLIPS owners is especially helpful, because the lamp's protocol is not documented:
+Does the field work with your lamp and firmware? Do the runtime and the light status match what you see
+on the bike? If something looks wrong, describe what the lamp was doing at the time (lights on/off,
+riding, charging) and, if possible, attach a log (`adb logcat -s EclipsBle EclipsDevice EclipsExtension`).
+
+## Support
+
+If ECLIPS Gauge lights up your rides, a coffee (or an energy gel) is much appreciated!
+
+[![Buy me a coffee](https://img.shields.io/badge/Buy%20me%20a%20coffee-igrigat-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/igrigat)
+
 ## License
 
 Copyright 2026 igrigat
