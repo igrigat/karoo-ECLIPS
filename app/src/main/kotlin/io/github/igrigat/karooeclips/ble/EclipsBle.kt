@@ -20,7 +20,10 @@ import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -99,13 +102,21 @@ class EclipsBle(
     /**
      * Eine Verbindung: connect → requestMtu(247) → discoverServices → CCCD auf TX.
      * Der Flow endet (oder wirft), sobald die Verbindung weg ist; Reconnect macht der Aufrufer.
+     *
+     * [commands]: Ein-Byte-Befehle (z. B. Licht an/aus), die nach dem Abo auf RX geschrieben werden.
+     * Sie laufen mit der 5-s-Abfrage durch dieselbe Schreib-Warteschlange, weil Android nur einen
+     * GATT-Schreibvorgang gleichzeitig zulässt.
      */
-    fun session(address: String): Flow<GattEvent> = callbackFlow {
+    fun session(address: String, commands: ReceiveChannel<Byte>): Flow<GattEvent> = callbackFlow {
         val device: BluetoothDevice = adapter?.getRemoteDevice(address)
             ?: throw IllegalStateException("Bluetooth nicht verfügbar")
         var mtu = 23
         var rx: BluetoothGattCharacteristic? = null
         var pollJob: Job? = null
+        var writerJob: Job? = null
+        var commandJob: Job? = null
+        val writes = Channel<Byte>(Channel.UNLIMITED)
+        val writeDone = Channel<Int>(Channel.CONFLATED)
 
         val callback = object : BluetoothGattCallback() {
             override fun onConnectionStateChange(gatt: BluetoothGatt, status: Int, newState: Int) {
@@ -162,18 +173,49 @@ class EclipsBle(
                 if (status == BluetoothGatt.GATT_SUCCESS) {
                     Log.i(TAG, "Notifications aktiv")
                     trySend(GattEvent.Subscribed(mtu))
+                    val rxChar = rx ?: return
+                    writerJob?.cancel()
+                    writerJob = launch {
+                        for (cmd in writes) {
+                            writeDone.tryReceive()
+                            if (!writeCommand(gatt, rxChar, cmd)) {
+                                Log.w(TAG, "Befehl 0x%02x konnte nicht geschrieben werden".format(cmd))
+                                continue
+                            }
+                            val status = withTimeoutOrNull(WRITE_TIMEOUT_MS) { writeDone.receive() }
+                            if (cmd != CMD_GET_DEVICE_INFO) {
+                                Log.i(TAG, "Befehl 0x%02x geschrieben, Status %s".format(cmd, status ?: "Timeout"))
+                            }
+                        }
+                    }
                     // Die Lampe sendet nur auf Anfrage: wie die Canyon-App alle 5 s GET_DEVICE_INFO schicken.
                     pollJob?.cancel()
                     pollJob = launch {
                         while (isActive) {
-                            requestDeviceInfo(gatt, rx ?: break)
+                            writes.trySend(CMD_GET_DEVICE_INFO)
                             delay(POLL_INTERVAL_MS)
+                        }
+                    }
+                    commandJob?.cancel()
+                    commandJob = launch {
+                        for (cmd in commands) {
+                            writes.trySend(cmd)
+                            // Gleich danach den Status abfragen, damit die Kachel nicht 5 s auf FL/RL wartet.
+                            writes.trySend(CMD_GET_DEVICE_INFO)
                         }
                     }
                 } else {
                     // z. B. 5/15 = Authentifizierung nötig → Bonding/Passkey erforderlich
                     close(IllegalStateException("CCCD-Schreiben fehlgeschlagen (status $status)"))
                 }
+            }
+
+            override fun onCharacteristicWrite(
+                gatt: BluetoothGatt,
+                characteristic: BluetoothGattCharacteristic,
+                status: Int,
+            ) {
+                if (characteristic.uuid == NUS_RX) writeDone.trySend(status)
             }
 
             override fun onServiceChanged(gatt: BluetoothGatt) {
@@ -209,6 +251,9 @@ class EclipsBle(
         val gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         awaitClose {
             pollJob?.cancel()
+            commandJob?.cancel()
+            writerJob?.cancel()
+            writes.close()
             runCatching { context.unregisterReceiver(receiver) }
             Log.i(TAG, "Schließe GATT $address")
             runCatching { gatt.disconnect() }
@@ -216,10 +261,13 @@ class EclipsBle(
         }
     }
 
-    /** Schreibt den Ein-Byte-Befehl GET_DEVICE_INFO auf RX; die Antwort kommt als Notification auf TX. */
-    private fun requestDeviceInfo(gatt: BluetoothGatt, rx: BluetoothGattCharacteristic) {
-        val cmd = byteArrayOf(CMD_GET_DEVICE_INFO)
-        val ok = if (Build.VERSION.SDK_INT >= 33) {
+    /**
+     * Schreibt einen Ein-Byte-Befehl auf RX (z. B. GET_DEVICE_INFO; die Antwort kommt als Notification
+     * auf TX). false, wenn Android den Schreibvorgang nicht annimmt.
+     */
+    private fun writeCommand(gatt: BluetoothGatt, rx: BluetoothGattCharacteristic, command: Byte): Boolean {
+        val cmd = byteArrayOf(command)
+        return if (Build.VERSION.SDK_INT >= 33) {
             gatt.writeCharacteristic(rx, cmd, rx.writeType) == BluetoothGatt.GATT_SUCCESS
         } else {
             @Suppress("DEPRECATION")
@@ -227,7 +275,6 @@ class EclipsBle(
             @Suppress("DEPRECATION")
             gatt.writeCharacteristic(rx)
         }
-        if (!ok) Log.w(TAG, "GET_DEVICE_INFO konnte nicht geschrieben werden")
     }
 
     companion object {
@@ -240,7 +287,13 @@ class EclipsBle(
          * GET_DEVICE_INFO 14, Frontlicht an 3 / aus 4, Rücklicht an 5 / aus 6.
          */
         private const val CMD_GET_DEVICE_INFO: Byte = 0x0E
+        const val CMD_FRONT_LIGHT_ON: Byte = 0x03
+        const val CMD_FRONT_LIGHT_OFF: Byte = 0x04
+        const val CMD_REAR_LIGHT_ON: Byte = 0x05
+        const val CMD_REAR_LIGHT_OFF: Byte = 0x06
         private const val POLL_INTERVAL_MS = 5_000L
+        /** So lange auf onCharacteristicWrite warten, bevor der nächste Befehl geschrieben wird. */
+        private const val WRITE_TIMEOUT_MS = 1_000L
 
         /** BluetoothDevice.PAIRING_VARIANT_PASSKEY ist @hide. */
         private const val PAIRING_VARIANT_PASSKEY = 1

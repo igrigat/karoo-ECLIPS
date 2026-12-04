@@ -7,6 +7,8 @@ import io.github.igrigat.karooeclips.ble.EclipsBle
 import io.github.igrigat.karooeclips.ble.GattEvent
 import io.github.igrigat.karooeclips.core.EclipsStatus
 import io.github.igrigat.karooeclips.core.LampDisplay
+import io.github.igrigat.karooeclips.core.LightDetector
+import io.github.igrigat.karooeclips.core.LightState
 import io.github.igrigat.karooeclips.core.StatusParser
 import io.hammerhead.karooext.internal.Emitter
 import io.hammerhead.karooext.models.BatteryStatus
@@ -22,6 +24,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -46,6 +49,15 @@ class EclipsDevice(
     /** Was die Kachel zeigt (Akku-%, Restlaufzeit, Aktualisierungsregeln); Zugriff nur synchronisiert. */
     private val display = LampDisplay()
 
+    /** Licht an/aus aus Strom und eigenen Schaltbefehlen; Zugriff nur synchronisiert. */
+    private val light = LightDetector()
+
+    /** Schaltbefehle an die Lampe; EclipsBle schreibt sie, solange eine Verbindung besteht. */
+    private val commands = Channel<Byte>(Channel.UNLIMITED)
+
+    /** true, solange Notifications aktiv sind und Befehle die Lampe erreichen können. */
+    @Volatile private var subscribed = false
+
     /** Letzte iBat-Werte (mA) für den Lade-/Entlade-Pfeil, geglättet über ~15 s. */
     private val recentCurrents = ArrayDeque<Int>()
 
@@ -67,6 +79,9 @@ class EclipsDevice(
                 emitter.onNext(OnConnectionStatus(ConnectionStatus.SEARCHING))
                 parser.reset()
                 synchronized(display) { display.reset() }
+                synchronized(light) { light.reset() }
+                // Befehle aus der Zeit ohne Verbindung verwerfen, sonst schaltet die Lampe später überraschend.
+                while (commands.tryReceive().isSuccess) Unit
                 try {
                     runSession(emitter, parser) { backoffMs = MIN_BACKOFF_MS }
                 } catch (e: CancellationException) {
@@ -93,10 +108,11 @@ class EclipsDevice(
         var rawLogCount = 0
 
         val session = launch {
-            ble.session(address).collect { event ->
+            ble.session(address, commands).collect { event ->
                 when (event) {
                     is GattEvent.Subscribed -> {
                         Log.i(TAG, "Abo aktiv, MTU ${event.mtu}")
+                        subscribed = true
                         lastData.set(SystemClock.elapsedRealtime())
                         onSubscribed()
                     }
@@ -132,8 +148,44 @@ class EclipsDevice(
                 }
             }
         }
-        session.join()
-        watchdog.cancel()
+        try {
+            session.join()
+        } finally {
+            subscribed = false
+            watchdog.cancel()
+        }
+    }
+
+    val isConnected: Boolean get() = subscribed
+
+    val lightState: LightState get() = synchronized(light) { light.state }
+
+    /**
+     * Schaltet Front- und Rücklicht gemeinsam (wie „Licht an/aus“ in der Canyon-App).
+     * [on] = null schaltet um; bei unbekanntem Zustand wird eingeschaltet (lieber Licht an als
+     * nachts unerwartet aus). Liefert den angenommenen neuen Zustand oder null ohne Verbindung.
+     */
+    fun switchLight(on: Boolean?): LightState? {
+        if (!subscribed) {
+            Log.w(TAG, "Licht schalten: keine Verbindung zu $address")
+            return null
+        }
+        val target = synchronized(light) {
+            val t = on ?: (light.state != LightState.ON)
+            light.commanded(SystemClock.elapsedRealtime(), t)
+            t
+        }
+        Log.i(TAG, "Licht schalten: ${if (target) "an" else "aus"} (angefordert: ${on ?: "umschalten"})")
+        if (target) {
+            commands.trySend(EclipsBle.CMD_FRONT_LIGHT_ON)
+            commands.trySend(EclipsBle.CMD_REAR_LIGHT_ON)
+        } else {
+            commands.trySend(EclipsBle.CMD_FRONT_LIGHT_OFF)
+            commands.trySend(EclipsBle.CMD_REAR_LIGHT_OFF)
+        }
+        val state = if (target) LightState.ON else LightState.OFF
+        LampState.updateLight(state)
+        return state
     }
 
     /** Aktualisiert die ECLIPS-Kachel; welche Werte wann erscheinen, entscheidet [LampDisplay]. */
@@ -145,6 +197,11 @@ class EclipsDevice(
                 display.phaseChanged
         }
         if (phaseChanged) Log.i(TAG, "Wechsel Entladen ↔ nicht Entladen ($current mA): Mittelung neu gestartet")
+        val (lightBefore, lightNow) = synchronized(light) {
+            val before = light.state
+            before to light.update(SystemClock.elapsedRealtime(), current, status.externalPower, status.usbConnected, status.frontLightOn, status.rearLightOn)
+        }
+        if (lightNow != lightBefore) Log.i(TAG, "Licht: $lightBefore → $lightNow ($current mA, FL=${status.raw["FL"]} RL=${status.raw["RL"]})")
         Log.d(TAG, "SOC ${status.socPercent}% iBat $current mA → angezeigt ${shown.socPercent}%, ${shown.runtimeMs?.div(60_000)} min")
         val diag = DIAG_FIELDS.joinToString(" ") { "$it=${status.raw[it]}" }
         if (diag != lastDiagFields) {
@@ -161,6 +218,7 @@ class EclipsDevice(
                 shown.runtimeMs,
                 trendFor(current),
                 usbConnected = status.usbConnected == true,
+                light = lightNow,
             ),
         )
     }
@@ -169,6 +227,7 @@ class EclipsDevice(
     private fun emitNoData(emitter: Emitter<DeviceEvent>) {
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, null)))
         synchronized(display) { display.reset() }
+        synchronized(light) { light.reset() }
         synchronized(recentCurrents) { recentCurrents.clear() }
         LampState.update(null)
     }

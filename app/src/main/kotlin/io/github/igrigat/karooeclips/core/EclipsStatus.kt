@@ -22,6 +22,13 @@ data class EclipsStatus(
     var raw: Map<String, String> = emptyMap()
         internal set
 
+    /**
+     * Externe Energiequelle aktiv (Nabendynamo oder Ladekabel): erster Wert von `Chg` ≠ 0
+     * (`3, x` bei Dynamo/Ladegerät, sonst `0, 0`). Aus [raw] abgeleitet, null wenn das Feld fehlt.
+     */
+    val externalPower: Boolean?
+        get() = raw["Chg"]?.firstInt()?.let { it != 0 }
+
     companion object {
         private val INT = Regex("-?\\d+")
 

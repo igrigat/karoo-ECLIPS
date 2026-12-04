@@ -5,6 +5,12 @@
     <string name="extension_name">ECLIPS Gauge</string>
     <string name="combined_name">ECLIPS</string>
     <string name="combined_description">Lamp battery in %, estimated remaining light runtime, charging/discharging state and USB in one field</string>
+    <string name="action_light_toggle">ECLIPS light on/off</string>
+    <string name="action_light_on">ECLIPS light on</string>
+    <string name="action_light_off">ECLIPS light off</string>
+    <string name="alert_light_on">Light on</string>
+    <string name="alert_light_off">Light off</string>
+    <string name="alert_not_connected">ECLIPS not connected</string>
     <string name="pairing_hint">Pair the lamp: Karoo → Sensors → Add sensor → \"Canyon Power Supply\".</string>
     <string name="grant_permissions">Grant Bluetooth permission</string>
     <string name="permissions_ok">Bluetooth permission: granted</string>

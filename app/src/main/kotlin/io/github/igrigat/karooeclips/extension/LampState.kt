@@ -1,5 +1,6 @@
 package io.github.igrigat.karooeclips.extension
 
+import io.github.igrigat.karooeclips.core.LightState
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -16,6 +17,8 @@ data class LampReading(
      * Die Richtung zeigt der Lade-/Entlade-Pfeil.
      */
     val usbConnected: Boolean = false,
+    /** Licht an/aus, erkannt über den Strom bzw. nach eigenem Schaltbefehl (siehe LightDetector). */
+    val light: LightState = LightState.UNKNOWN,
 )
 
 /**
@@ -28,5 +31,10 @@ object LampState {
 
     fun update(reading: LampReading?) {
         mutable.value = reading
+    }
+
+    /** Nur den Lichtzustand ändern (nach einem Schaltbefehl), übrige Werte bleiben. */
+    fun updateLight(light: LightState) {
+        mutable.value = mutable.value?.copy(light = light)
     }
 }

@@ -15,6 +15,7 @@ The extension polls the lamp about every 5 seconds and shows everything in one g
 | **Remaining runtime** (h:mm) | estimated light duration at the current consumption: capacity × state of charge ÷ average discharge current over the last 60 s | at most once per minute; during the first minute of discharging and when switching between a value and "–" immediately |
 | **Arrow** | green ▲ = battery is charging (hub dynamo or charger), red ▼ = battery is discharging, grey dot = balanced | average of the last ~15 s |
 | **USB symbol** | something is plugged into the lamp's USB port (a charger or a device being charged) | with every lamp report (~every 5 s) |
+| **Light bulb** | yellow = lights on, grey = lights off, hidden = unknown | with every lamp report and right after switching |
 
 The remaining runtime shows "–" while the battery is not discharging: lights off, the dynamo covers the
 consumption, or the lamp is charging. It therefore tells you how long the light lasts without help from the
@@ -24,6 +25,23 @@ within seconds. During the first minute of discharging the value follows every l
 the lamp draws less current while it powers up.
 
 Without a connection to the lamp (no data for more than 15 s) the field shows "–".
+
+The lamp does not report whether its lights are actually on, so the light bulb is derived from the
+battery current. While the hub dynamo is charging, the current says nothing about the lights; the field
+then keeps the last known state.
+
+## Switching the lights
+
+**Tap the "ECLIPS" field** to switch front and rear light on or off together. A short message confirms
+the result, or reports that the lamp is not connected.
+
+Switching off from the Karoo locks the light outputs, the same state the lamp uses when it goes to sleep:
+the handlebar button cannot switch them on again, but turning the front wheel wakes the lamp as usual
+(daytime running light). Switching on from the Karoo also starts in daytime running mode; use the
+handlebar button for low or high beam.
+
+If you have SRAM AXS shifters with bonus buttons or Blips, the Bonus Actions **"ECLIPS light on/off"**,
+**"ECLIPS light on"** and **"ECLIPS light off"** can be assigned to them in the Karoo controller settings.
 
 ## Installation
 

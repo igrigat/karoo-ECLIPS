@@ -6,5 +6,8 @@
       eine dunkle Farbe. Fest Weiß passt zum dunklen Karoo-Design (hell: noch offen).
     -->
     <color name="lamp_text">#FFFFFFFF</color>
+    <!-- Einblendung nach Bonus Action (Licht geschaltet / Lampe nicht verbunden). -->
+    <color name="alert_background">#FF1E2A5A</color>
+    <color name="alert_error">#FFB71C1C</color>
     <color name="ic_launcher_background">#FF0B1030</color>
 </resources>

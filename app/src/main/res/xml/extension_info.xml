@@ -10,4 +10,13 @@
         description="@string/combined_description"
         graphical="true"
         icon="@drawable/ic_eclips" />
+    <BonusAction
+        actionId="light-toggle"
+        displayName="@string/action_light_toggle" />
+    <BonusAction
+        actionId="light-on"
+        displayName="@string/action_light_on" />
+    <BonusAction
+        actionId="light-off"
+        displayName="@string/action_light_off" />
 </ExtensionInfo>

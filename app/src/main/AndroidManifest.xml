@@ -48,6 +48,15 @@
                 android:name="io.hammerhead.karooext.EXTENSION_INFO"
                 android:resource="@xml/extension_info" />
         </service>
+
+        <!-- Tipp auf die ECLIPS-Kachel (PendingIntent aus CombinedDataType), nur app-intern. -->
+        <receiver
+            android:name=".extension.TileTapReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="io.github.igrigat.karooeclips.TAP_LIGHT" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>
