@@ -3,12 +3,15 @@ package io.github.igrigat.karooeclips.extension
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Build
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import io.github.igrigat.karooeclips.R
-import io.github.igrigat.karooeclips.core.LightState
 import io.hammerhead.karooext.extension.DataTypeImpl
 import io.hammerhead.karooext.internal.ViewEmitter
 import io.hammerhead.karooext.models.UpdateGraphicConfig
@@ -18,10 +21,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlin.math.ceil
 
 /**
- * Das einzige Datenfeld der Extension („ECLIPS“): Lampen-Akku in %, Restlaufzeit (h:mm),
- * Lade-/Entlade-Pfeil und USB-Symbol in einer grafischen Kachel.
+ * Das einzige Datenfeld der Extension („ECLIPS“): ein Wert in Karoo-Zahlengröße – Restlaufzeit (h:mm)
+ * beim Entladen, sonst Akku-% – dazu Lade-/Entlade-Pfeil und USB-Symbol.
  */
 class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
     override fun startView(context: Context, config: ViewConfig, emitter: ViewEmitter) {
@@ -29,7 +33,7 @@ class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
         val sizes = Sizes.from(context, config)
         if (config.preview) {
             val preview = LampReading(
-                PREVIEW_SOC, PREVIEW_RUNTIME_MS, Trend.DISCHARGING, usbConnected = true, light = LightState.ON,
+                PREVIEW_SOC, PREVIEW_RUNTIME_MS, Trend.DISCHARGING, usbConnected = true,
             )
             emitter.updateView(render(context, sizes, preview))
             return
@@ -53,46 +57,61 @@ class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
     }
 
     /**
-     * Größen in Pixeln, abgeleitet von der Schriftgröße der Karoo-Zahlenfelder (`config.textSize`, in sp;
-     * zweispaltig 46 sp). Auto-Size wirkt in der Karoo-Darstellung nicht, daher feste Werte.
+     * Größen in Pixeln. Die Schrift entspricht der Karoo-Zahlenschrift (`config.textSize`, in sp;
+     * zweispaltig 46 sp) und wird nur verkleinert, wenn der Text sonst nicht in die Kachel passt.
+     * Auto-Size wirkt in der Karoo-Darstellung nicht, daher berechnete Werte.
      */
-    private data class Sizes(val socPx: Float, val runtimePx: Float, val iconPx: Int, val lightPx: Int) {
+    private class Sizes(
+        val basePx: Float, val iconPx: Int, val textWidthPx: Float, val color: Int, val densityDpi: Int,
+    ) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also {
+            it.color = color
+            it.textAlign = Paint.Align.RIGHT
+        }
+
+        /**
+         * Wert als Bild, so hoch wie die Ziffern selbst. Eine TextView-Zeile ist mit dem Leerraum der
+         * Schrift höher als der Platz unter dem Kacheltitel, die Ziffern wurden unten abgeschnitten.
+         * Die Bildgröße hängt nicht vom Text ab, damit alle Werte auf derselben Grundlinie stehen.
+         */
+        fun valueBitmap(text: String): Bitmap {
+            paint.textSize = basePx
+            val glyphs = Rect().also { paint.getTextBounds(GLYPHS, 0, GLYPHS.length, it) }
+            val bitmap = Bitmap.createBitmap(
+                ceil(textWidthPx).toInt().coerceAtLeast(1),
+                glyphs.height().coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888,
+            )
+            bitmap.density = densityDpi
+            val width = paint.measureText(text)
+            if (width > textWidthPx) paint.textSize = basePx * textWidthPx / width
+            Canvas(bitmap).drawText(text, bitmap.width.toFloat(), -glyphs.top.toFloat(), paint)
+            return bitmap
+        }
+
         companion object {
             fun from(context: Context, config: ViewConfig): Sizes {
-                val basePx = config.textSize * context.resources.displayMetrics.scaledDensity
-                val socPx = basePx * SOC_SCALE
-                val runtimePx = basePx * RUNTIME_SCALE
-                return Sizes(socPx, runtimePx, (socPx * ICON_SCALE).toInt(), (runtimePx * LIGHT_SCALE).toInt())
+                val metrics = context.resources.displayMetrics
+                val basePx = config.textSize * metrics.scaledDensity
+                val iconPx = (basePx * ICON_SCALE).toInt()
+                // Kachelbreite minus Rand (2 × 4 dp), Symbolspalte und deren Abstand (4 dp).
+                val textWidthPx = config.viewSize.first - 12 * metrics.density - iconPx
+                return Sizes(basePx, iconPx, textWidthPx, context.getColor(R.color.lamp_text), metrics.densityDpi)
             }
         }
     }
 
     private fun render(context: Context, sizes: Sizes, reading: LampReading?): RemoteViews =
         RemoteViews(context.packageName, R.layout.view_lamp_combined).apply {
-            setTextViewTextSize(R.id.lamp_soc, TypedValue.COMPLEX_UNIT_PX, sizes.socPx)
-            setTextViewTextSize(R.id.lamp_runtime, TypedValue.COMPLEX_UNIT_PX, sizes.runtimePx)
+            val text = displayText(reading)
+            setImageViewBitmap(R.id.lamp_value, sizes.valueBitmap(text))
+            setContentDescription(R.id.lamp_value, text)
             if (Build.VERSION.SDK_INT >= 31) {
                 for (id in intArrayOf(R.id.lamp_trend, R.id.lamp_usb)) {
                     setViewLayoutWidth(id, sizes.iconPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
                     setViewLayoutHeight(id, sizes.iconPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
                 }
-                setViewLayoutWidth(R.id.lamp_light, sizes.lightPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
-                setViewLayoutHeight(R.id.lamp_light, sizes.lightPx.toFloat(), TypedValue.COMPLEX_UNIT_PX)
             }
-            // Licht-Symbol vor der Laufzeit: gelb = an, grau = aus, unsichtbar = unbekannt (z. B. Fahrt mit Dynamo).
-            when (reading?.light) {
-                LightState.ON -> {
-                    setInt(R.id.lamp_light, "setColorFilter", COLOR_LIGHT_ON)
-                    setViewVisibility(R.id.lamp_light, View.VISIBLE)
-                }
-                LightState.OFF -> {
-                    setInt(R.id.lamp_light, "setColorFilter", COLOR_NEUTRAL)
-                    setViewVisibility(R.id.lamp_light, View.VISIBLE)
-                }
-                else -> setViewVisibility(R.id.lamp_light, View.INVISIBLE)
-            }
-            setTextViewText(R.id.lamp_soc, reading?.let { "${it.socPercent} %" } ?: NO_VALUE)
-            setTextViewText(R.id.lamp_runtime, formatRuntime(reading?.runtimeMs))
             // Unsichtbar statt GONE, damit Pfeil und USB-Symbol immer gleich groß und an ihrem Platz bleiben.
             setViewVisibility(R.id.lamp_usb, if (reading?.usbConnected == true) View.VISIBLE else View.INVISIBLE)
             val trend = when (reading?.trend) {
@@ -113,23 +132,29 @@ class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
     companion object {
         const val TYPE_ID = "lamp-combined"
         private const val TAP_REQUEST_CODE = 1
+        private const val GLYPHS = "0123456789:%"  // bestimmt die Bildhöhe des Werts
         private const val NO_VALUE = "–"
         private const val PREVIEW_SOC = 66
         private const val PREVIEW_RUNTIME_MS = 9_000_000L
-        private const val SOC_SCALE = 0.44f      // Akku-% relativ zur Karoo-Zahlengröße
-        private const val RUNTIME_SCALE = 0.27f  // Restlaufzeit
-        private const val ICON_SCALE = 0.75f     // Pfeil/USB relativ zur Akku-%-Schrift
-        private const val LIGHT_SCALE = 0.9f     // Licht-Symbol relativ zur Laufzeit-Schrift
+        private const val ICON_SCALE = 0.4f      // Pfeil/USB relativ zur Karoo-Zahlengröße (zwei übereinander)
         private const val COLOR_CHARGING = 0xFF43A047.toInt()     // grün
         private const val COLOR_DISCHARGING = 0xFFE53935.toInt()  // rot
         private const val COLOR_NEUTRAL = 0xFF9E9E9E.toInt()      // grau
-        private const val COLOR_LIGHT_ON = 0xFFFFC107.toInt()     // gelb
 
-        /** Millisekunden → „h:mm h“, z. B. 9 000 000 → „2:30 h“. */
-        fun formatRuntime(ms: Long?): String {
-            if (ms == null) return NO_VALUE
+        /**
+         * Genau ein Wert: Restlaufzeit, solange der Akku entladen wird (es gibt eine Laufzeit),
+         * sonst Akku-% (Laden, Dynamo deckt den Verbrauch, Licht aus); ohne Verbindung „–“.
+         */
+        fun displayText(reading: LampReading?): String = when {
+            reading == null -> NO_VALUE
+            reading.runtimeMs != null -> formatRuntime(reading.runtimeMs)
+            else -> "${reading.socPercent}%"
+        }
+
+        /** Millisekunden → „h:mm“, z. B. 9 000 000 → „2:30“. */
+        fun formatRuntime(ms: Long): String {
             val totalMin = ms / 60_000
-            return "%d:%02d h".format(totalMin / 60, totalMin % 60)
+            return "%d:%02d".format(totalMin / 60, totalMin % 60)
         }
     }
 }

@@ -7,28 +7,23 @@ Not an official Canyon or Hammerhead product.
 
 ## Data field "ECLIPS"
 
-The extension polls the lamp about every 5 seconds and shows everything in one graphical data field:
+The extension polls the lamp about every 5 seconds. The field shows **one value** in the same size as the
+standard Karoo fields:
 
 | Display | Meaning | Update rate |
 |---|---|---|
-| **Battery %** | state of charge as reported by the lamp | together with the remaining runtime |
-| **Remaining runtime** (h:mm) | estimated light duration at the current consumption: capacity × state of charge ÷ average discharge current over the last 60 s | at most once per minute; during the first minute of discharging and when switching between a value and "–" immediately |
+| **Remaining runtime** (h:mm) | shown while the battery is discharging: estimated light duration at the current consumption (capacity × state of charge ÷ average discharge current over the last 60 s) | at most once per minute; during the first minute of discharging every lamp report |
+| **Battery %** | shown otherwise (charging, hub dynamo covers the consumption, lights off): state of charge as reported by the lamp | at most once per minute; switching between runtime and % immediately |
 | **Arrow** | green ▲ = battery is charging (hub dynamo or charger), red ▼ = battery is discharging, grey dot = balanced | average of the last ~15 s |
 | **USB symbol** | something is plugged into the lamp's USB port (a charger or a device being charged) | with every lamp report (~every 5 s) |
-| **Light bulb** | yellow = lights on, grey = lights off, hidden = unknown | with every lamp report and right after switching |
 
-The remaining runtime shows "–" while the battery is not discharging: lights off, the dynamo covers the
-consumption, or the lamp is charging. It therefore tells you how long the light lasts without help from the
-dynamo (standing still, riding slowly). Whenever discharging starts or stops (lights on/off, charger plugged in or unplugged, dynamo
-starts or stops covering the consumption), the averaging restarts, so "–" or a fresh value appears
-within seconds. During the first minute of discharging the value follows every lamp report, because
-the lamp draws less current while it powers up.
+The runtime therefore tells you how long the light lasts without help from the dynamo (standing still,
+riding slowly). Whenever discharging starts or stops (lights on/off, charger plugged in or unplugged, dynamo
+starts or stops covering the consumption), the averaging restarts, so the field switches between runtime
+and battery % within seconds. During the first minute of discharging the runtime follows every lamp
+report, because the lamp draws less current while it powers up.
 
 Without a connection to the lamp (no data for more than 15 s) the field shows "–".
-
-The lamp does not report whether its lights are actually on, so the light bulb is derived from the
-battery current. While the hub dynamo is charging, the current says nothing about the lights; the field
-then keeps the last known state.
 
 ## Switching the lights
 
