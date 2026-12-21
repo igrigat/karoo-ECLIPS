@@ -60,6 +60,23 @@ The settings screen is in English, or German if the Karoo is set to German.
 4. Karoo → Sensors → Add sensor → **"Canyon Power Supply"**.
 5. Add the data field **"ECLIPS"** (category "ECLIPS Gauge") to a page.
 
+## Battery level after a ride (optional webhook)
+
+Enter a **webhook URL** in the settings to get the lamp's battery level after every ride, e.g. in
+Home Assistant. When a ride ends, the extension sends the last known level (at most 30 minutes old)
+as an HTTP POST with a JSON body:
+
+```json
+{"soc": 54, "age_s": 12, "source": "karoo-eclips"}
+```
+
+`soc` is the battery level in %, `age_s` the age of that reading in seconds. The request goes through
+the Karoo (Wi-Fi or the Hammerhead Companion app) and is sent as soon as a connection is available.
+Leave the field empty to turn this off.
+
+Home Assistant example: an automation with a *Webhook* trigger (method POST, not "local only") that
+stores `{{ trigger.json.soc }}` in an `input_number`. Keep the webhook ID secret, it works like a password.
+
 ## Building
 
 Requires JDK 17, Android SDK 34 and a GitHub token with `read:packages`, because karoo-ext is served from

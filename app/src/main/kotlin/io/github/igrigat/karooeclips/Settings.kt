@@ -15,7 +15,13 @@ class Settings(context: Context) {
         get() = prefs.getString(KEY_PAIRING_CODE, "") ?: ""
         set(value) = prefs.edit().putString(KEY_PAIRING_CODE, value.trim()).apply()
 
+    /** Optionale Webhook-URL; am Fahrtende wird der Akkustand dorthin gepostet. Leer = aus. */
+    var webhookUrl: String
+        get() = prefs.getString(KEY_WEBHOOK_URL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_WEBHOOK_URL, value.trim()).apply()
+
     companion object {
+        private const val KEY_WEBHOOK_URL = "webhook_url"
         private const val KEY_CAPACITY = "capacity_ah"
         private const val KEY_PAIRING_CODE = "pairing_code"
         const val DEFAULT_CAPACITY_AH = 3.5

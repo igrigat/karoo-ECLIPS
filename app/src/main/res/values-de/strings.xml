@@ -20,4 +20,5 @@
     <string name="save">Speichern</string>
     <string name="saved">Gespeichert</string>
     <string name="capacity_invalid">Ungültige Kapazität</string>
+    <string name="webhook_label">Webhook-URL am Fahrtende (optional, z. B. Home Assistant)</string>
 </resources>

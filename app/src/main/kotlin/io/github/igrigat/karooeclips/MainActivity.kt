@@ -43,6 +43,14 @@ class MainActivity : Activity() {
             setText(settings.pairingCode)
             hint = getString(R.string.pairing_code_hint)
         }
+        val webhookInput = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setText(settings.webhookUrl)
+            hint = "https://…"
+        }
+        // Lange URL am Karoo zu tippen ist mühsam: per adb vorbelegen
+        // (am start -n …/.MainActivity --es webhook_url <URL>), dann „Speichern“.
+        intent?.getStringExtra(EXTRA_WEBHOOK_URL)?.let { webhookInput.setText(it) }
         permissionText = TextView(this)
 
         // ScrollView: Auf dem Karoo-Display passen nicht alle Felder auf eine Seite.
@@ -74,6 +82,11 @@ class MainActivity : Activity() {
                     setPadding(0, pad, 0, 0)
                 })
                 addView(pairingInput)
+                addView(TextView(this@MainActivity).apply {
+                    text = getString(R.string.webhook_label)
+                    setPadding(0, pad, 0, 0)
+                })
+                addView(webhookInput)
                 addView(Button(this@MainActivity).apply {
                     text = getString(R.string.save)
                     gravity = Gravity.CENTER
@@ -84,6 +97,7 @@ class MainActivity : Activity() {
                         } else {
                             settings.capacityAh = value
                             settings.pairingCode = pairingInput.text.toString()
+                            settings.webhookUrl = webhookInput.text.toString()
                             Toast.makeText(this@MainActivity, R.string.saved, Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -115,5 +129,9 @@ class MainActivity : Activity() {
         permissionText.setText(
             if (missingPermissions().isEmpty()) R.string.permissions_ok else R.string.permissions_missing,
         )
+    }
+
+    companion object {
+        const val EXTRA_WEBHOOK_URL = "webhook_url"
     }
 }

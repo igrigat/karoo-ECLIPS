@@ -27,6 +27,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
     private val settings by lazy { Settings(this) }
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val devices = ConcurrentHashMap<String, EclipsDevice>()
+    private val rideEndReporter by lazy { RideEndReporter(karooSystem, settings, scope) }
 
     override val types by lazy {
         listOf(CombinedDataType(extension))
@@ -42,6 +43,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
             if (connected) {
                 Log.i(TAG, "Mit Karoo-System verbunden")
                 karooSystem.dispatch(RequestBluetooth(extension))
+                rideEndReporter.start()
             }
         }
     }
@@ -133,6 +135,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        rideEndReporter.stop()
         scope.cancel()
         karooSystem.dispatch(ReleaseBluetooth(extension))
         karooSystem.disconnect()

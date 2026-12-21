@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.igrigat.karooeclips"
         minSdk = 23
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.2.1"
+        versionCode = 7
+        versionName = "0.2.2"
     }
 
     // Release-Signierung: Schlüssel und Passwörter kommen aus der lokalen gradle.properties
