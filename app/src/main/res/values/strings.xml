@@ -21,5 +21,8 @@
     <string name="save">Save</string>
     <string name="saved">Saved</string>
     <string name="capacity_invalid">Invalid capacity</string>
-    <string name="webhook_label">Webhook URL at ride end (optional, e.g. Home Assistant)</string>
+    <string name="webhook_enable">Send battery level after each ride (webhook)</string>
+    <string name="webhook_hint">For advanced users, e.g. Home Assistant: at the end of each ride the lamp\'s battery level is sent to this address. Leave it off if you don\'t need it.</string>
+    <string name="webhook_invalid">Please enter a webhook URL (starting with https://)</string>
+    <string name="webhook_label">Webhook URL</string>
 </resources>

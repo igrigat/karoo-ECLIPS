@@ -62,8 +62,8 @@ The settings screen is in English, or German if the Karoo is set to German.
 
 ## Battery level after a ride (optional webhook)
 
-Enter a **webhook URL** in the settings to get the lamp's battery level after every ride, e.g. in
-Home Assistant. When a ride ends, the extension sends the last known level (at most 30 minutes old)
+Want the lamp's battery level after every ride, e.g. in Home Assistant? In the settings, turn on
+**"Send battery level after each ride (webhook)"** and enter the **webhook URL**. It is off by default. When a ride ends, the extension sends the last known level (at most 30 minutes old)
 as an HTTP POST with a JSON body:
 
 ```json
@@ -72,7 +72,7 @@ as an HTTP POST with a JSON body:
 
 `soc` is the battery level in %, `age_s` the age of that reading in seconds. The request goes through
 the Karoo (Wi-Fi or the Hammerhead Companion app) and is sent as soon as a connection is available.
-Leave the field empty to turn this off.
+Turn the switch off to stop sending; the URL is kept.
 
 Home Assistant example: an automation with a *Webhook* trigger (method POST, not "local only") that
 stores `{{ trigger.json.soc }}` in an `input_number`. Keep the webhook ID secret, it works like a password.

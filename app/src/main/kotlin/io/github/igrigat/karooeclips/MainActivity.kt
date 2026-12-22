@@ -7,10 +7,12 @@ import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 
@@ -48,9 +50,32 @@ class MainActivity : Activity() {
             setText(settings.webhookUrl)
             hint = "https://…"
         }
+        // Webhook ist optional und standardmäßig aus: Erklärung und URL-Feld erst nach dem Einschalten zeigen,
+        // damit die Einstellungen für die meisten Nutzer einfach bleiben.
+        val webhookDetails = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = getString(R.string.webhook_hint)
+                setPadding(0, pad / 2, 0, pad / 2)
+            })
+            addView(TextView(this@MainActivity).apply { text = getString(R.string.webhook_label) })
+            addView(webhookInput)
+        }
+        val webhookSwitch = Switch(this).apply {
+            text = getString(R.string.webhook_enable)
+            isChecked = settings.webhookEnabled
+            setPadding(0, pad, 0, 0)
+            setOnCheckedChangeListener { _, checked ->
+                webhookDetails.visibility = if (checked) View.VISIBLE else View.GONE
+            }
+        }
         // Lange URL am Karoo zu tippen ist mühsam: per adb vorbelegen
         // (am start -n …/.MainActivity --es webhook_url <URL>), dann „Speichern“.
-        intent?.getStringExtra(EXTRA_WEBHOOK_URL)?.let { webhookInput.setText(it) }
+        intent?.getStringExtra(EXTRA_WEBHOOK_URL)?.let {
+            webhookInput.setText(it)
+            webhookSwitch.isChecked = true
+        }
+        webhookDetails.visibility = if (webhookSwitch.isChecked) View.VISIBLE else View.GONE
         permissionText = TextView(this)
 
         // ScrollView: Auf dem Karoo-Display passen nicht alle Felder auf eine Seite.
@@ -82,22 +107,24 @@ class MainActivity : Activity() {
                     setPadding(0, pad, 0, 0)
                 })
                 addView(pairingInput)
-                addView(TextView(this@MainActivity).apply {
-                    text = getString(R.string.webhook_label)
-                    setPadding(0, pad, 0, 0)
-                })
-                addView(webhookInput)
+                addView(webhookSwitch)
+                addView(webhookDetails)
                 addView(Button(this@MainActivity).apply {
                     text = getString(R.string.save)
                     gravity = Gravity.CENTER
                     setOnClickListener {
                         val value = capacityInput.text.toString().replace(',', '.').toDoubleOrNull()
+                        val url = webhookInput.text.toString().trim()
+                        val urlOk = url.startsWith("https://") || url.startsWith("http://")
                         if (value == null || value <= 0.0 || value > 50.0) {
                             Toast.makeText(this@MainActivity, R.string.capacity_invalid, Toast.LENGTH_SHORT).show()
+                        } else if (webhookSwitch.isChecked && !urlOk) {
+                            Toast.makeText(this@MainActivity, R.string.webhook_invalid, Toast.LENGTH_SHORT).show()
                         } else {
                             settings.capacityAh = value
                             settings.pairingCode = pairingInput.text.toString()
-                            settings.webhookUrl = webhookInput.text.toString()
+                            settings.webhookEnabled = webhookSwitch.isChecked
+                            settings.webhookUrl = url
                             Toast.makeText(this@MainActivity, R.string.saved, Toast.LENGTH_SHORT).show()
                         }
                     }

@@ -55,7 +55,7 @@ class RideEndReporter(
     }
 
     private fun onRideEnded() {
-        val url = settings.webhookUrl
+        val url = settings.activeWebhookUrl
         if (url.isBlank()) return
         val soc = lastSoc
         val ageMs = SystemClock.elapsedRealtime() - lastSocAt

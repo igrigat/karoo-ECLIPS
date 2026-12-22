@@ -20,5 +20,8 @@
     <string name="save">Speichern</string>
     <string name="saved">Gespeichert</string>
     <string name="capacity_invalid">Ungültige Kapazität</string>
-    <string name="webhook_label">Webhook-URL am Fahrtende (optional, z. B. Home Assistant)</string>
+    <string name="webhook_enable">Akkustand nach jeder Fahrt senden (Webhook)</string>
+    <string name="webhook_hint">Für Fortgeschrittene, z. B. Home Assistant: Am Ende jeder Fahrt wird der Akkustand der Lampe an diese Adresse geschickt. Wer das nicht braucht, lässt es aus.</string>
+    <string name="webhook_invalid">Bitte eine Webhook-URL eingeben (beginnt mit https://)</string>
+    <string name="webhook_label">Webhook-URL</string>
 </resources>
