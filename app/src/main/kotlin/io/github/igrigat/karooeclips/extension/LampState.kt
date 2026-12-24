@@ -21,6 +21,9 @@ data class LampReading(
     val light: LightState = LightState.UNKNOWN,
 )
 
+/** Zuletzt gemessener Akkustand; [atMs] = elapsedRealtime des Statusblocks. */
+data class SocSample(val percent: Int, val atMs: Long)
+
 /**
  * Prozessweiter Zustand für die kombinierte Kachel: [EclipsDevice] schreibt, [CombinedDataType] liest.
  * Beides läuft im selben Extension-Prozess.
@@ -28,6 +31,12 @@ data class LampReading(
 object LampState {
     private val mutable = MutableStateFlow<LampReading?>(null)
     val reading: StateFlow<LampReading?> = mutable
+
+    /**
+     * Letzte Messung samt Zeitpunkt, bleibt bei Verbindungsverlust erhalten. Getrennt von [reading], weil
+     * ein StateFlow gleiche Werte nicht erneut meldet und der Zeitpunkt sonst veraltet.
+     */
+    @Volatile var lastSoc: SocSample? = null
 
     fun update(reading: LampReading?) {
         mutable.value = reading

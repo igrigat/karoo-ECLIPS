@@ -19,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.ConcurrentHashMap
 
 class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
@@ -27,7 +29,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
     private val settings by lazy { Settings(this) }
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val devices = ConcurrentHashMap<String, EclipsDevice>()
-    private val rideEndReporter by lazy { RideEndReporter(karooSystem, settings, scope) }
+    private val rideEndReporter by lazy { RideEndReporter(karooSystem, settings) }
 
     override val types by lazy {
         listOf(CombinedDataType(extension))
@@ -35,6 +37,9 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
 
     /** Letzter angenommener Tipp; der Karoo meldet jeden Tipp doppelt (~150 ms Abstand). */
     @Volatile private var lastTapAt = 0L
+
+    /** Belegt, solange ein Schaltbefehl auf die Bestätigung der Lampe wartet. */
+    private val switchLock = Mutex()
 
     override fun onCreate() {
         super.onCreate()
@@ -83,7 +88,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
                 return
             }
         }
-        switchLight(on)
+        scope.launch { switchLock.withLock { switchLight(on) } }
     }
 
     /**
@@ -96,38 +101,48 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
             return
         }
         lastTapAt = now
-        val connected = devices.values.filter { it.isConnected }
-        if (connected.isEmpty()) {
-            Log.i(TAG, "Kachel angetippt: keine Lampe verbunden")
-            alert(null)
+        if (switchLock.isLocked) {
+            Log.i(TAG, "Kachel angetippt: ignoriert, voriger Schaltbefehl läuft noch")
             return
         }
-        val wouldTurnOff = connected.any { it.lightState == LightState.ON }
-        Log.i(TAG, "Kachel angetippt: ${if (wouldTurnOff) "aus" else "an"}")
-        switchLight(!wouldTurnOff)
-    }
-
-    private fun switchLight(on: Boolean?) {
-        // Gibt es mehrere gekoppelte Lampen, alle schalten; die erste verbundene bestimmt die Meldung.
-        val result = devices.values.mapNotNull { it.switchLight(on) }.firstOrNull()
-        val title = when (result) {
-            LightState.ON -> R.string.alert_light_on
-            LightState.OFF -> R.string.alert_light_off
-            else -> null
+        scope.launch {
+            switchLock.withLock {
+                val wouldTurnOff = devices.values.any { it.isConnected && it.lightState == LightState.ON }
+                Log.i(TAG, "Kachel angetippt: ${if (wouldTurnOff) "aus" else "an"}")
+                switchLight(!wouldTurnOff)
+            }
         }
-        alert(title)
     }
 
-    /** Kurze Einblendung; [title] null = „nicht verbunden“ (rot). */
-    private fun alert(title: Int?) {
+    /** Schaltet alle verbundenen Lampen und meldet das Ergebnis erst, wenn es feststeht. */
+    private suspend fun switchLight(on: Boolean?) {
+        val results = devices.values.map { it.switchLight(on) }.filter { it != SwitchResult.NOT_CONNECTED }
+        alert(
+            when {
+                results.isEmpty() -> SwitchResult.NOT_CONNECTED
+                SwitchResult.NO_RESPONSE in results -> SwitchResult.NO_RESPONSE
+                else -> results.first()
+            },
+        )
+    }
+
+    /** Kurze Einblendung mit dem Ergebnis; Fehler in Rot. */
+    private fun alert(result: SwitchResult) {
+        val title = when (result) {
+            SwitchResult.ON -> R.string.alert_light_on
+            SwitchResult.OFF -> R.string.alert_light_off
+            SwitchResult.NOT_CONNECTED -> R.string.alert_not_connected
+            SwitchResult.NO_RESPONSE -> R.string.alert_no_response
+        }
+        val success = result == SwitchResult.ON || result == SwitchResult.OFF
         karooSystem.dispatch(
             InRideAlert(
                 id = "eclips-light",
                 icon = R.drawable.ic_light,
-                title = getString(title ?: R.string.alert_not_connected),
+                title = getString(title),
                 detail = null,
                 autoDismissMs = ALERT_DISMISS_MS,
-                backgroundColor = if (title == null) R.color.alert_error else R.color.alert_background,
+                backgroundColor = if (success) R.color.alert_background else R.color.alert_error,
                 textColor = R.color.lamp_text,
             ),
         )
@@ -137,6 +152,7 @@ class EclipsExtension : KarooExtension(EXTENSION_ID, "0.1.0") {
         if (instance === this) instance = null
         rideEndReporter.stop()
         scope.cancel()
+        devices.values.forEach { it.close() }
         karooSystem.dispatch(ReleaseBluetooth(extension))
         karooSystem.disconnect()
         super.onDestroy()

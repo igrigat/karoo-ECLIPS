@@ -81,6 +81,21 @@ class LightDetectorTest {
     }
 
     @Test
+    fun `schnell an und wieder aus - verspaeteter Block schaltet nicht zurueck auf an`() {
+        val d = LightDetector()
+        d.feed(-7, fl = false, rl = false)
+        d.commanded(now, on = true)
+        now += 1_000
+        d.commanded(now, on = false)
+        now += 200
+        assertEquals(LightState.OFF, d.update(now, -7, false, false, true, true))   // Antwort auf den ersten Tipp
+        now += 200
+        assertEquals(LightState.OFF, d.update(now, -7, false, false, false, false))
+        now += 1_000
+        assertEquals(LightState.ON, d.update(now, 39, true, false, true, true))     // Dynamo weckt die Lampe wirklich
+    }
+
+    @Test
     fun `Haltezeit vorbei - Messung zaehlt wieder`() {
         val d = LightDetector()
         d.commanded(now, on = true)

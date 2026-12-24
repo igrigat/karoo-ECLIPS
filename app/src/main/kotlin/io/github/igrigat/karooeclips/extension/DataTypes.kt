@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.ceil
 
@@ -51,6 +52,9 @@ class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
                 val views = render(context, sizes, it)
                 views.setOnClickPendingIntent(R.id.lamp_root, tap)
                 emitter.updateView(views)
+                // Der Karoo verwirft Updates, die < 900 ms nach dem letzten kommen. Solange warten: Der
+                // StateFlow hält nur den neuesten Wert, der danach sicher gezeichnet wird.
+                delay(MIN_UPDATE_INTERVAL_MS)
             }
         }
         emitter.setCancellable { scope.cancel() }
@@ -130,6 +134,8 @@ class CombinedDataType(extension: String) : DataTypeImpl(extension, TYPE_ID) {
         }
 
     companion object {
+        /** Etwas über der 900-ms-Sperre von ViewEmitter.updateView (karoo-ext 1.1.10). */
+        private const val MIN_UPDATE_INTERVAL_MS = 1_000L
         const val TYPE_ID = "lamp-combined"
         private const val TAP_REQUEST_CODE = 1
         private const val GLYPHS = "0123456789:%"  // bestimmt die Bildhöhe des Werts

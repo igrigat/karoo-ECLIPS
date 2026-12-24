@@ -3,6 +3,7 @@ package io.github.igrigat.karooeclips.extension
 import android.os.SystemClock
 import android.util.Log
 import io.github.igrigat.karooeclips.Settings
+import io.github.igrigat.karooeclips.ble.BleCommand
 import io.github.igrigat.karooeclips.ble.EclipsBle
 import io.github.igrigat.karooeclips.ble.GattEvent
 import io.github.igrigat.karooeclips.core.EclipsStatus
@@ -23,14 +24,22 @@ import io.hammerhead.karooext.models.OnDataPoint
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+
+/** Ergebnis eines Schaltbefehls. */
+enum class SwitchResult { ON, OFF, NOT_CONNECTED, NO_RESPONSE }
 
 /**
  * Die Lampe als Karoo-Sensor. Hält die BLE-Verbindung (mit Reconnect/Backoff) und
@@ -53,10 +62,14 @@ class EclipsDevice(
     private val light = LightDetector()
 
     /** Schaltbefehle an die Lampe; EclipsBle schreibt sie, solange eine Verbindung besteht. */
-    private val commands = Channel<Byte>(Channel.UNLIMITED)
+    private val commands = Channel<BleCommand>(Channel.UNLIMITED)
 
     /** true, solange Notifications aktiv sind und Befehle die Lampe erreichen können. */
     @Volatile private var subscribed = false
+
+    /** Laufende Verbindungsschleife; [connectionLock] sorgt dafür, dass es nie zwei gleichzeitig gibt. */
+    private var connection: Job? = null
+    private val connectionLock = Mutex()
 
     /** Letzte iBat-Werte (mA) für den Lade-/Entlade-Pfeil, geglättet über ~15 s. */
     private val recentCurrents = ArrayDeque<Int>()
@@ -71,30 +84,48 @@ class EclipsDevice(
         name ?: EclipsBle.DEVICE_NAME,
     )
 
+    @Synchronized
     fun connect(emitter: Emitter<DeviceEvent>) {
+        connection?.cancel()
         val job = scope.launch {
-            val parser = StatusParser()
-            var backoffMs = MIN_BACKOFF_MS
-            while (isActive) {
-                emitter.onNext(OnConnectionStatus(ConnectionStatus.SEARCHING))
-                parser.reset()
-                synchronized(display) { display.reset() }
-                synchronized(light) { light.reset() }
-                // Befehle aus der Zeit ohne Verbindung verwerfen, sonst schaltet die Lampe später überraschend.
-                while (commands.tryReceive().isSuccess) Unit
+            // Wartet, bis eine vorherige Verbindung vollständig abgebaut ist.
+            connectionLock.withLock {
                 try {
-                    runSession(emitter, parser) { backoffMs = MIN_BACKOFF_MS }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    Log.w(TAG, "Verbindung zu $address beendet: ${e.message}")
+                    connectionLoop(emitter)
+                } finally {
+                    // Sensor getrennt: Die Kachel darf nicht auf dem letzten Wert stehen bleiben.
+                    clearReadings()
                 }
-                emitNoData(emitter)
-                delay(backoffMs)
-                backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
             }
         }
+        connection = job
         emitter.setCancellable { job.cancel() }
+    }
+
+    /** Endgültig trennen, wenn der Dienst endet; danach ist das Gerät nicht mehr benutzbar. */
+    fun close() = scope.cancel()
+
+    private suspend fun connectionLoop(emitter: Emitter<DeviceEvent>) {
+        val parser = StatusParser()
+        var backoffMs = MIN_BACKOFF_MS
+        while (true) {
+            emitter.onNext(OnConnectionStatus(ConnectionStatus.SEARCHING))
+            parser.reset()
+            synchronized(display) { display.reset() }
+            synchronized(light) { light.reset() }
+            // Befehle aus der Zeit ohne Verbindung verwerfen, sonst schaltet die Lampe später überraschend.
+            while (commands.tryReceive().isSuccess) Unit
+            try {
+                runSession(emitter, parser) { backoffMs = MIN_BACKOFF_MS }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Verbindung zu $address beendet: ${e.message}")
+            }
+            emitNoData(emitter)
+            delay(backoffMs)
+            backoffMs = (backoffMs * 2).coerceAtMost(MAX_BACKOFF_MS)
+        }
     }
 
     /** Läuft, bis die Verbindung abbricht oder der Watchdog sie wegen fehlender Daten beendet. */
@@ -163,34 +194,38 @@ class EclipsDevice(
     /**
      * Schaltet Front- und Rücklicht gemeinsam (wie „Licht an/aus“ in der Canyon-App).
      * [on] = null schaltet um; bei unbekanntem Zustand wird eingeschaltet (lieber Licht an als
-     * nachts unerwartet aus). Liefert den angenommenen neuen Zustand oder null ohne Verbindung.
+     * nachts unerwartet aus). Kehrt erst zurück, wenn die Lampe den Befehl bestätigt hat oder nach
+     * [EclipsBle.COMMAND_TIMEOUT_MS] nicht; der Zustand ändert sich nur bei Erfolg.
      */
-    fun switchLight(on: Boolean?): LightState? {
+    suspend fun switchLight(on: Boolean?): SwitchResult {
         if (!subscribed) {
             Log.w(TAG, "Licht schalten: keine Verbindung zu $address")
-            return null
+            return SwitchResult.NOT_CONNECTED
         }
-        val target = synchronized(light) {
-            val t = on ?: (light.state != LightState.ON)
-            light.commanded(SystemClock.elapsedRealtime(), t)
-            t
-        }
+        val target = on ?: (lightState != LightState.ON)
         Log.i(TAG, "Licht schalten: ${if (target) "an" else "aus"} (angefordert: ${on ?: "umschalten"})")
-        if (target) {
-            commands.trySend(EclipsBle.CMD_FRONT_LIGHT_ON)
-            commands.trySend(EclipsBle.CMD_REAR_LIGHT_ON)
+        val command = if (target) {
+            BleCommand(EclipsBle.CMD_FRONT_LIGHT_ON, EclipsBle.CMD_REAR_LIGHT_ON)
         } else {
-            commands.trySend(EclipsBle.CMD_FRONT_LIGHT_OFF)
-            commands.trySend(EclipsBle.CMD_REAR_LIGHT_OFF)
+            BleCommand(EclipsBle.CMD_FRONT_LIGHT_OFF, EclipsBle.CMD_REAR_LIGHT_OFF)
         }
-        val state = if (target) LightState.ON else LightState.OFF
-        LampState.updateLight(state)
-        return state
+        commands.trySend(command)
+        withTimeoutOrNull(EclipsBle.COMMAND_TIMEOUT_MS) { command.written.await() }
+        // Ohne Antwort hier abschließen, damit der Befehl nicht doch noch verspätet geschrieben wird.
+        command.written.complete(false)
+        if (!command.written.await()) {
+            Log.w(TAG, "Licht schalten: Lampe hat den Befehl nicht bestätigt")
+            return SwitchResult.NO_RESPONSE
+        }
+        synchronized(light) { light.commanded(SystemClock.elapsedRealtime(), target) }
+        LampState.updateLight(if (target) LightState.ON else LightState.OFF)
+        return if (target) SwitchResult.ON else SwitchResult.OFF
     }
 
     /** Aktualisiert die ECLIPS-Kachel; welche Werte wann erscheinen, entscheidet [LampDisplay]. */
     private fun emitStatus(emitter: Emitter<DeviceEvent>, status: EclipsStatus) {
         emitter.onNext(OnConnectionStatus(ConnectionStatus.CONNECTED))
+        LampState.lastSoc = SocSample(status.socPercent, SystemClock.elapsedRealtime())
         val current = status.batteryCurrentMa
         val (shown, phaseChanged) = synchronized(display) {
             display.update(SystemClock.elapsedRealtime(), status.socPercent, current, settings.capacityAh) to
@@ -226,6 +261,10 @@ class EclipsDevice(
     /** Leere Werte → Karoo zeigt „–“. */
     private fun emitNoData(emitter: Emitter<DeviceEvent>) {
         emitter.onNext(OnDataPoint(dataPoint(combinedTypeId, null)))
+        clearReadings()
+    }
+
+    private fun clearReadings() {
         synchronized(display) { display.reset() }
         synchronized(light) { light.reset() }
         synchronized(recentCurrents) { recentCurrents.clear() }

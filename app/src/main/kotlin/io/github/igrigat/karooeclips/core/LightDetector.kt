@@ -18,6 +18,7 @@ enum class LightState { ON, OFF, UNKNOWN }
  *   Nach einem eigenen Schaltbefehl ist das der befohlene Zustand ([commanded]).
  * - Nach einem Schaltbefehl gilt [holdMs] lang der befohlene Zustand: Die Lampe braucht nach `0x03`
  *   rund 5 s, bis Strom fließt (Garagentest 04.12.2026: −8 mA, dann −400 mA).
+ *   Nach „aus“ endet die Haltezeit, sobald die Lampe die Sperre (`FL`=`RL`=0) bestätigt.
  *
  * Nicht threadsicher; der Aufrufer synchronisiert.
  */
@@ -43,11 +44,17 @@ class LightDetector(
         val locked = frontFlag == false && rearFlag == false
         val unlocked = wasLocked && (frontFlag == true || rearFlag == true)
         if (frontFlag != null || rearFlag != null) wasLocked = locked
+        val holding = nowMs < holdUntil
+        if (holding && state == LightState.OFF) {
+            // Ein verspäteter Block von vor dem Aus-Befehl (FL/RL noch 1) darf nicht als Aufwachen gelten.
+            if (locked) holdUntil = Long.MIN_VALUE
+            return state
+        }
         if (unlocked) {
             state = LightState.ON
             return state
         }
-        if (nowMs < holdUntil) return state
+        if (holding) return state
         val threshold = if (usbConnected == true) usbOnThresholdMa else onThresholdMa
         state = when {
             locked -> LightState.OFF

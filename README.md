@@ -28,7 +28,7 @@ Without a connection to the lamp (no data for more than 15 s) the field shows "â
 ## Switching the lights
 
 **Tap the "ECLIPS" field** to switch front and rear light on or off together. A short message confirms
-the result, or reports that the lamp is not connected.
+the result once the lamp has accepted the command, or reports that the lamp is not connected or not responding.
 
 Switching off from the Karoo locks the light outputs, the same state the lamp uses when it goes to sleep:
 the handlebar button cannot switch them on again, but turning the front wheel wakes the lamp as usual

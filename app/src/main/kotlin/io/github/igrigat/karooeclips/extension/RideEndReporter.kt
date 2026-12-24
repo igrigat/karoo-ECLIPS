@@ -7,37 +7,21 @@ import io.hammerhead.karooext.KarooSystemService
 import io.hammerhead.karooext.models.HttpResponseState
 import io.hammerhead.karooext.models.OnHttpResponse
 import io.hammerhead.karooext.models.RideState
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
 
 /**
  * Optional: Schickt am Ende jeder Fahrt den letzten bekannten Akkustand der Lampe per HTTP POST (JSON)
  * an eine frei einstellbare Webhook-URL, z. B. einen Home-Assistant-Webhook.
  *
- * Fahrtende = Wechsel von Aufzeichnung/Pause nach Idle. Der Akkustand wird separat gemerkt, weil
- * [LampState] beim Verbindungsverlust auf null geht. Die Anfrage läuft über den Karoo (WLAN oder
+ * Fahrtende = Wechsel von Aufzeichnung/Pause nach Idle. Der Akkustand kommt aus
+ * [LampState.lastSoc], das auch nach einem Verbindungsverlust erhalten bleibt. Die Anfrage läuft über den Karoo (WLAN oder
  * Companion-App) mit `waitForConnection`, wird also nachgeholt, sobald wieder Netz da ist.
  */
 class RideEndReporter(
     private val karooSystem: KarooSystemService,
     private val settings: Settings,
-    scope: CoroutineScope,
 ) {
-    @Volatile private var lastSoc: Int? = null
-    @Volatile private var lastSocAt = 0L
     @Volatile private var riding = false
     private var consumerId: String? = null
-
-    init {
-        scope.launch {
-            LampState.reading.collect { reading ->
-                if (reading != null) {
-                    lastSoc = reading.socPercent
-                    lastSocAt = SystemClock.elapsedRealtime()
-                }
-            }
-        }
-    }
 
     /** Nach dem Verbinden mit dem Karoo-System aufrufen. */
     fun start() {
@@ -57,9 +41,14 @@ class RideEndReporter(
     private fun onRideEnded() {
         val url = settings.activeWebhookUrl
         if (url.isBlank()) return
-        val soc = lastSoc
-        val ageMs = SystemClock.elapsedRealtime() - lastSocAt
-        if (soc == null || ageMs > MAX_AGE_MS) {
+        val sample = LampState.lastSoc
+        if (sample == null) {
+            Log.i(TAG, "Fahrtende: kein Akkustand bekannt, nichts gesendet")
+            return
+        }
+        val soc = sample.percent
+        val ageMs = SystemClock.elapsedRealtime() - sample.atMs
+        if (ageMs > MAX_AGE_MS) {
             Log.i(TAG, "Fahrtende: kein aktueller Akkustand (soc=$soc, Alter ${ageMs / 1000} s), nichts gesendet")
             return
         }

@@ -19,6 +19,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -36,6 +37,14 @@ sealed class GattEvent {
     /** Verbunden, MTU ausgehandelt, Notifications aktiv. */
     data class Subscribed(val mtu: Int) : GattEvent()
     class Data(val bytes: ByteArray) : GattEvent()
+}
+
+/**
+ * Schaltbefehl aus einem oder mehreren Ein-Byte-Befehlen. [written] wird true, sobald die Lampe alle
+ * bestätigt hat; ist es vorher abgeschlossen (Aufrufer hat aufgegeben), wird nichts mehr geschrieben.
+ */
+class BleCommand(vararg val codes: Byte) {
+    val written = CompletableDeferred<Boolean>()
 }
 
 @SuppressLint("MissingPermission")
@@ -95,7 +104,17 @@ class EclipsBle(
         }
         val filters = listOf(ScanFilter.Builder().setDeviceName(DEVICE_NAME).build())
         val settings = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
-        scanner.startScan(filters, settings, callback)
+        try {
+            scanner.startScan(filters, settings, callback)
+        } catch (e: SecurityException) {
+            Log.w(TAG, "Scan nicht möglich, Bluetooth-Berechtigung fehlt: ${e.message}")
+            close()
+            return@callbackFlow
+        } catch (e: IllegalStateException) {
+            Log.w(TAG, "Scan nicht möglich, Bluetooth aus: ${e.message}")
+            close()
+            return@callbackFlow
+        }
         awaitClose { runCatching { scanner.stopScan(callback) } }
     }
 
@@ -103,11 +122,11 @@ class EclipsBle(
      * Eine Verbindung: connect → requestMtu(247) → discoverServices → CCCD auf TX.
      * Der Flow endet (oder wirft), sobald die Verbindung weg ist; Reconnect macht der Aufrufer.
      *
-     * [commands]: Ein-Byte-Befehle (z. B. Licht an/aus), die nach dem Abo auf RX geschrieben werden.
+     * [commands]: Schaltbefehle (z. B. Licht an/aus), die nach dem Abo auf RX geschrieben werden.
      * Sie laufen mit der 5-s-Abfrage durch dieselbe Schreib-Warteschlange, weil Android nur einen
      * GATT-Schreibvorgang gleichzeitig zulässt.
      */
-    fun session(address: String, commands: ReceiveChannel<Byte>): Flow<GattEvent> = callbackFlow {
+    fun session(address: String, commands: ReceiveChannel<BleCommand>): Flow<GattEvent> = callbackFlow {
         val device: BluetoothDevice = adapter?.getRemoteDevice(address)
             ?: throw IllegalStateException("Bluetooth nicht verfügbar")
         var mtu = 23
@@ -115,7 +134,7 @@ class EclipsBle(
         var pollJob: Job? = null
         var writerJob: Job? = null
         var commandJob: Job? = null
-        val writes = Channel<Byte>(Channel.UNLIMITED)
+        val writes = Channel<BleCommand>(Channel.UNLIMITED)
         val writeDone = Channel<Int>(Channel.CONFLATED)
 
         val callback = object : BluetoothGattCallback() {
@@ -177,14 +196,19 @@ class EclipsBle(
                     writerJob?.cancel()
                     writerJob = launch {
                         for (cmd in writes) {
-                            writeDone.tryReceive()
-                            if (!writeCommand(gatt, rxChar, cmd)) {
-                                Log.w(TAG, "Befehl 0x%02x konnte nicht geschrieben werden".format(cmd))
-                                continue
-                            }
-                            val status = withTimeoutOrNull(WRITE_TIMEOUT_MS) { writeDone.receive() }
-                            if (cmd != CMD_GET_DEVICE_INFO) {
-                                Log.i(TAG, "Befehl 0x%02x geschrieben, Status %s".format(cmd, status ?: "Timeout"))
+                            if (cmd.codes.singleOrNull() == CMD_GET_DEVICE_INFO) {
+                                // Abfrage: nicht wiederholen, die nächste kommt ohnehin in 5 s.
+                                writeDone.tryReceive()
+                                if (writeCommand(gatt, rxChar, CMD_GET_DEVICE_INFO)) {
+                                    withTimeoutOrNull(WRITE_TIMEOUT_MS) { writeDone.receive() }
+                                } else {
+                                    Log.w(TAG, "Statusabfrage konnte nicht geschrieben werden")
+                                }
+                            } else {
+                                val ok = withTimeoutOrNull(COMMAND_TIMEOUT_MS) {
+                                    cmd.codes.all { code -> writeUntilConfirmed(gatt, rxChar, code, cmd, writeDone) }
+                                } ?: false
+                                cmd.written.complete(ok)
                             }
                         }
                     }
@@ -192,7 +216,7 @@ class EclipsBle(
                     pollJob?.cancel()
                     pollJob = launch {
                         while (isActive) {
-                            writes.trySend(CMD_GET_DEVICE_INFO)
+                            writes.trySend(BleCommand(CMD_GET_DEVICE_INFO))
                             delay(POLL_INTERVAL_MS)
                         }
                     }
@@ -201,7 +225,7 @@ class EclipsBle(
                         for (cmd in commands) {
                             writes.trySend(cmd)
                             // Gleich danach den Status abfragen, damit die Kachel nicht 5 s auf FL/RL wartet.
-                            writes.trySend(CMD_GET_DEVICE_INFO)
+                            writes.trySend(BleCommand(CMD_GET_DEVICE_INFO))
                         }
                     }
                 } else {
@@ -262,6 +286,31 @@ class EclipsBle(
     }
 
     /**
+     * Schreibt [code] so lange erneut, bis die Lampe ihn bestätigt (Android lehnt Schreibvorgänge ab, solange
+     * der vorherige läuft). false, wenn der Aufrufer von [cmd] inzwischen aufgegeben hat.
+     */
+    private suspend fun writeUntilConfirmed(
+        gatt: BluetoothGatt,
+        rx: BluetoothGattCharacteristic,
+        code: Byte,
+        cmd: BleCommand,
+        writeDone: ReceiveChannel<Int>,
+    ): Boolean {
+        while (cmd.written.isActive) {
+            writeDone.tryReceive()
+            if (writeCommand(gatt, rx, code)) {
+                val status = writeDone.receive()
+                Log.i(TAG, "Befehl 0x%02x geschrieben, Status %d".format(code, status))
+                if (status == BluetoothGatt.GATT_SUCCESS) return true
+            } else {
+                Log.w(TAG, "Befehl 0x%02x nicht angenommen, neuer Versuch".format(code))
+            }
+            delay(WRITE_RETRY_MS)
+        }
+        return false
+    }
+
+    /**
      * Schreibt einen Ein-Byte-Befehl auf RX (z. B. GET_DEVICE_INFO; die Antwort kommt als Notification
      * auf TX). false, wenn Android den Schreibvorgang nicht annimmt.
      */
@@ -294,6 +343,9 @@ class EclipsBle(
         private const val POLL_INTERVAL_MS = 5_000L
         /** So lange auf onCharacteristicWrite warten, bevor der nächste Befehl geschrieben wird. */
         private const val WRITE_TIMEOUT_MS = 1_000L
+        private const val WRITE_RETRY_MS = 200L
+        /** So lange wird ein Schaltbefehl insgesamt versucht; danach gilt er als gescheitert. */
+        const val COMMAND_TIMEOUT_MS = 4_000L
 
         /** BluetoothDevice.PAIRING_VARIANT_PASSKEY ist @hide. */
         private const val PAIRING_VARIANT_PASSKEY = 1

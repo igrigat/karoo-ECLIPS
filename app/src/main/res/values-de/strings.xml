@@ -10,6 +10,7 @@
     <string name="alert_light_on">Licht an</string>
     <string name="alert_light_off">Licht aus</string>
     <string name="alert_not_connected">ECLIPS nicht verbunden</string>
+    <string name="alert_no_response">ECLIPS antwortet nicht</string>
     <string name="pairing_hint">Lampe koppeln: Karoo → Sensoren → Sensor hinzufügen → „Canyon Power Supply“.</string>
     <string name="grant_permissions">Bluetooth-Berechtigung erteilen</string>
     <string name="permissions_ok">Bluetooth-Berechtigung: erteilt</string>
